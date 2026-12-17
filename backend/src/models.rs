@@ -270,6 +270,8 @@ pub struct PatientChatResponse {
     pub reply: String,
     pub state_label: String,
     pub point: TrajectoryPoint,
+    pub revealed: usize,
+    pub hidden_total: usize,
 }
 
 /// Состояние пациента после одного вопроса студента — для разбора сессии.
@@ -287,6 +289,8 @@ pub struct PatientChatHistoryResponse {
     pub messages: Vec<PatientMessageView>,
     pub state_label: String,
     pub trajectory: Vec<TrajectoryPoint>,
+    pub revealed: usize,
+    pub hidden_total: usize,
 }
 
 #[derive(Clone, Debug, Deserialize, Default)]

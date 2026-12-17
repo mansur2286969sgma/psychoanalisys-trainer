@@ -64,6 +64,15 @@ pub fn apply_question_effect(
     }
 }
 
+/// Лестница раскрытия: сколько скрытых деталей пациент готов рассказать при таком состоянии.
+pub fn revealable_count(state: PatientStateValues, total: usize) -> usize {
+    match (state.trust, state.resistance) {
+        (4, r) if r <= 2 => total,
+        (t, r) if t >= 3 && r <= 3 => total.min(1),
+        _ => 0,
+    }
+}
+
 /// Траектория сессии: состояние после каждого вопроса студента, с начального состояния.
 pub fn replay<'a>(question_types: impl IntoIterator<Item = &'a str>) -> Vec<PatientStateValues> {
     question_types
@@ -397,5 +406,15 @@ mod tests {
         let resistance: Vec<_> = path.iter().map(|s| s.resistance).collect();
         assert_eq!(trust, [2, 3, 2, 2]);
         assert_eq!(resistance, [2, 2, 3, 4]);
+    }
+
+    #[test]
+    fn revelations_unlock_only_with_trust() {
+        let s = |trust, resistance| PatientStateValues { trust, resistance };
+        assert_eq!(revealable_count(s(1, 2), 3), 0);
+        assert_eq!(revealable_count(s(3, 3), 3), 1);
+        assert_eq!(revealable_count(s(4, 4), 3), 0);
+        assert_eq!(revealable_count(s(4, 2), 3), 3);
+        assert_eq!(revealable_count(s(4, 0), 0), 0);
     }
 }

@@ -703,6 +703,15 @@ async fn patient_chat(
     let (current_state, session_id) =
         load_or_init_patient_state(&state.pool, &id, &current_student).await?;
     let mood_before = crate::patient_state::resolve_patient_mood(current_state);
+    let secrets: Vec<String> = serde_json::from_str(&row.forbidden_revelations).unwrap_or_default();
+    let open = crate::patient_state::revealable_count(current_state, secrets.len());
+    let list = |items: &[String]| {
+        if items.is_empty() {
+            "ничего".to_owned()
+        } else {
+            items.join("; ")
+        }
+    };
     let history = request
         .history
         .iter()
@@ -710,12 +719,13 @@ async fn patient_chat(
         .collect::<Vec<_>>()
         .join("\n");
     let prompt = format!(
-        "Language: {}\nПубличное описание пациента: {}\nБиография: {}\nПравила поведения: {}\nЗапрещённые откровения: {}\nСкрытый конфликт (никогда не называй его напрямую): {}\nСостояние пациента: trust={} (0..4), resistance={} (0..4), Статус контакта: {}\nПредыдущий диалог:\n{}\nНовый вопрос студента: {}",
+        "Language: {}\nПубличное описание пациента: {}\nБиография: {}\nПравила поведения: {}\nПока не раскрывай: {}\nДоверие заслужено, можешь осторожно рассказать, если разговор подводит к этому: {}\nСкрытый конфликт (никогда не называй его напрямую): {}\nСостояние пациента: trust={} (0..4), resistance={} (0..4), Статус контакта: {}\nПредыдущий диалог:\n{}\nНовый вопрос студента: {}",
         language(&headers),
         row.presenting_problem,
         row.background,
         row.patient_behavior_rules,
-        row.forbidden_revelations,
+        list(&secrets[open..]),
+        list(&secrets[..open]),
         row.hidden_conflict,
         current_state.trust,
         current_state.resistance,
@@ -777,6 +787,8 @@ async fn patient_chat(
             trust: next_state.trust,
             resistance: next_state.resistance,
         },
+        revealed: crate::patient_state::revealable_count(next_state, secrets.len()),
+        hidden_total: secrets.len(),
     }))
 }
 
@@ -899,6 +911,8 @@ async fn patient_chat_history(
         load_or_init_patient_state(&state.pool, &id, &current_student).await?;
     let messages =
         load_patient_messages(&state.pool, &id, &current_student, Some(session_id)).await?;
+    let secret_count = serde_json::from_str::<Vec<String>>(&row.forbidden_revelations)
+        .map_or(0, |v| v.len());
     let types: Vec<&str> = messages
         .iter()
         .filter(|m| m.role == "student")
@@ -917,6 +931,8 @@ async fn patient_chat_history(
         messages,
         state_label: crate::patient_state::resolve_patient_mood(patient_state).to_owned(),
         trajectory,
+        revealed: crate::patient_state::revealable_count(patient_state, secret_count),
+        hidden_total: secret_count,
     }))
 }
 
@@ -1646,6 +1662,7 @@ mod tests {
         assert!(reply["reply"].as_str().unwrap().contains("тревог"));
         assert_eq!(reply["point"]["questionType"], "empathic");
         assert_eq!(reply["point"]["trust"], 2);
+        assert_eq!(reply["revealed"], 0);
         assert!(
             !reply["reply"]
                 .as_str()

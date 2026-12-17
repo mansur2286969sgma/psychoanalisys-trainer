@@ -145,6 +145,7 @@ function PatientChat({caseId,storageKey,assessmentMode}:{caseId:string;storageKe
   const [history,setHistory]=useState<ChatTurn[]>(()=>readChat(storageKey));
   const [stateLabel,setStateLabel]=useState<PatientMood>("настороже");
   const [points,setPoints]=useState<TrajectoryPoint[]>([]);
+  const [secrets,setSecrets]=useState({revealed:0,total:0});
   const [message,setMessage]=useState("");
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
@@ -154,6 +155,7 @@ function PatientChat({caseId,storageKey,assessmentMode}:{caseId:string;storageKe
       if(cancelled)return;
       setStateLabel(data.stateLabel);
       setPoints(data.trajectory??[]);
+      setSecrets({revealed:data.revealed??0,total:data.hiddenTotal??0});
       const loaded:ChatTurn[]=data.messages.map(item=>({role:item.role,content:item.content}));
       setHistory(loaded);
       try{
@@ -174,6 +176,7 @@ function PatientChat({caseId,storageKey,assessmentMode}:{caseId:string;storageKe
       setHistory(next);
       setStateLabel(result.stateLabel);
       setPoints(prev=>[...prev,result.point]);
+      setSecrets({revealed:result.revealed??0,total:result.hiddenTotal??0});
       try{localStorage.setItem(storageKey,JSON.stringify(next));}catch{}
       setMessage("");
     } catch(reason) { setError(reason instanceof Error?reason.message:String(reason)); }
@@ -187,13 +190,14 @@ function PatientChat({caseId,storageKey,assessmentMode}:{caseId:string;storageKe
       setStateLabel(res.stateLabel);
       setHistory([]);
       setPoints([]);
+      setSecrets(prev=>({revealed:0,total:prev.total}));
       try{localStorage.removeItem(storageKey);}catch{}
     } catch(reason) { setError(reason instanceof Error?reason.message:String(reason)); }
     finally { setBusy(false); }
   }
   const moodClass=stateLabel==="открыт"?"is-open":stateLabel==="замкнут"?"is-closed":"is-guarded";
   return <section className="patient-chat">
-    <div className="practice-toolbar"><h3>{t("Диалог с виртуальным пациентом")}</h3><div className="practice-toolbar"><span className={`patient-mood ${moodClass}`} title={t("Состояние пациента")}>{t(stateLabel)}</span><span className="chat-badge">{t("Учебная симуляция")}</span>{history.length>0&&assessmentMode!=="exam"&&<button type="button" className="button-secondary" onClick={clearChat} disabled={busy}>{t("Очистить диалог")}</button>}</div></div>
+    <div className="practice-toolbar"><h3>{t("Диалог с виртуальным пациентом")}</h3><div className="practice-toolbar"><span className={`patient-mood ${moodClass}`} title={t("Состояние пациента")}>{t(stateLabel)}</span>{secrets.total>0&&<span className="chat-badge" title={t("Скрытые детали открываются, когда пациент доверяет вам")}>{t("Готов рассказать")}: {secrets.revealed}/{secrets.total}</span>}<span className="chat-badge">{t("Учебная симуляция")}</span>{history.length>0&&assessmentMode!=="exam"&&<button type="button" className="button-secondary" onClick={clearChat} disabled={busy}>{t("Очистить диалог")}</button>}</div></div>
     <p className="inline-notice">{t("Задавайте вопросы по кейсу. Пациент не раскрывает скрытый конфликт напрямую.")}</p>
     {history.length>0&&<div className="chat-transcript" aria-live="polite">{history.map((turn,index)=><p className={`chat-line ${turn.role}`} key={`${turn.role}-${index}`}><strong>{turn.role==="student"?t("Вы"):t("Пациент")}:</strong> {turn.content}</p>)}</div>}
     {assessmentMode!=="exam"&&<SessionReview points={points} questions={history.filter(turn=>turn.role==="student").map(turn=>turn.content)}/>}
