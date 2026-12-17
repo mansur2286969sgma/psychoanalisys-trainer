@@ -56,14 +56,44 @@ pub fn provider_from_env() -> anyhow::Result<Arc<dyn AiProvider>> {
     }
 }
 
+/// Правило языка ответа. Промпты написаны по-русски, поэтому без явного правила
+/// модель (особенно небольшая локальная) отвечает по-русски на любом языке интерфейса.
+pub fn language_rule(lang: &str) -> &'static str {
+    match lang {
+        "en" => "OUTPUT LANGUAGE: write every text value strictly in English, even though these instructions are in Russian. Do not use Russian.",
+        "kk" => "ЖАУАП ТІЛІ: барлық мәтінді тек қазақ тілінде жаз (ә, ғ, қ, ң, ө, ұ, ү, һ, і әріптерімен). Орысша жазба. Write strictly in Kazakh, not Russian.",
+        _ => "ЯЗЫК ОТВЕТА: все текстовые значения пиши строго на русском языке.",
+    }
+}
+
+fn with_language(system: &str, lang: &str) -> String {
+    format!("{system}\n\n{}", language_rule(lang))
+}
+
+/// Проверяет, что текст написан на нужном языке (по алфавиту).
+pub fn matches_language(text: &str, lang: &str) -> bool {
+    let letters = text.chars().filter(|c| c.is_alphabetic()).count().max(1);
+    let share = |f: fn(&char) -> bool| text.chars().filter(f).count() * 100 / letters;
+    let cyrillic = share(|c| ('\u{0400}'..='\u{04FF}').contains(c));
+    match lang {
+        "en" => share(|c| c.is_ascii_alphabetic()) >= 80,
+        "kk" => cyrillic >= 80 && text.chars().any(|c| "әғқңөұүһіӘҒҚҢӨҰҮҺІ".contains(c)),
+        _ => cyrillic >= 80,
+    }
+}
+
 pub async fn generate_case(
     provider: &dyn AiProvider,
     user_prompt: &str,
+    lang: &str,
 ) -> anyhow::Result<GeneratedCase> {
-    let system_prompt = format!(
-        "{}\n\n{}",
-        include_str!("../../prompts/generator.md"),
-        include_str!("../../prompts/freud-context.md")
+    let system_prompt = with_language(
+        &format!(
+            "{}\n\n{}",
+            include_str!("../../prompts/generator.md"),
+            include_str!("../../prompts/freud-context.md")
+        ),
+        lang,
     );
     let generated: GeneratedCase =
         parse_with_retry(provider, &system_prompt, user_prompt, true).await?;
@@ -77,19 +107,15 @@ pub async fn generate_case(
                 && generated.possible_interpretations.len() >= 2,
             "Модель вернула неполный кейс. Повторите генерацию."
         );
-        // The local integration generates Russian content regardless of the UI language.
+    }
+    if provider.mode() != "templates" {
         let text = format!(
             "{} {} {}",
             generated.presenting_problem, generated.background, generated.hidden_conflict
         );
-        let letters = text.chars().filter(|c| c.is_alphabetic()).count();
-        let russian = text
-            .chars()
-            .filter(|c| ('А'..='я').contains(c) || *c == 'ё' || *c == 'Ё')
-            .count();
         anyhow::ensure!(
-            russian * 100 >= letters * 80,
-            "Модель вернула текст не на русском языке. Повторите генерацию."
+            matches_language(&text, lang),
+            "Модель вернула кейс не на выбранном языке. Повторите генерацию."
         );
     }
     Ok(generated)
@@ -98,18 +124,19 @@ pub async fn generate_case(
 pub async fn evaluate_answer(
     provider: &dyn AiProvider,
     user_prompt: &str,
+    lang: &str,
 ) -> anyhow::Result<Evaluation> {
-    let system_prompt = include_str!("../../prompts/evaluator.md");
-    parse_with_retry(provider, system_prompt, user_prompt, false).await
+    let system_prompt = with_language(include_str!("../../prompts/evaluator.md"), lang);
+    parse_with_retry(provider, &system_prompt, user_prompt, false).await
 }
 
 pub async fn patient_reply(
     provider: &dyn AiProvider,
     user_prompt: &str,
+    lang: &str,
 ) -> anyhow::Result<(String, crate::patient_state::QuestionType)> {
-    let content = provider
-        .complete(include_str!("../../prompts/patient.md"), user_prompt)
-        .await?;
+    let system_prompt = with_language(include_str!("../../prompts/patient.md"), lang);
+    let content = provider.complete(&system_prompt, user_prompt).await?;
     let (reply, question_type) = crate::patient_state::parse_patient_llm_response(&content);
     anyhow::ensure!(!reply.trim().is_empty(), "ИИ не вернул ответ пациента");
     Ok((reply, question_type))
@@ -198,7 +225,7 @@ pub async fn socratic_hint(
         return fallback_hint(step, issued_count, lang);
     }
     match provider
-        .complete(include_str!("../../prompts/hint.md"), user_prompt)
+        .complete(&with_language(include_str!("../../prompts/hint.md"), lang), user_prompt)
         .await
     {
         Ok(raw) => {
@@ -261,4 +288,37 @@ async fn parse_with_retry<T: DeserializeOwned>(
         "ИИ вернул некорректный JSON: {}",
         last_error.unwrap()
     ))
+}
+
+#[cfg(test)]
+mod language_tests {
+    use super::*;
+
+    struct Echo;
+    #[async_trait::async_trait]
+    impl AiProvider for Echo {
+        fn mode(&self) -> &'static str {
+            "real"
+        }
+        async fn complete(&self, system: &str, _user: &str) -> anyhow::Result<String> {
+            Ok(serde_json::json!({"reply": system, "question_type": "open"}).to_string())
+        }
+    }
+
+    #[test]
+    fn detects_output_language() {
+        assert!(matches_language("The patient talks about his father.", "en"));
+        assert!(!matches_language("Пациент говорит об отце.", "en"));
+        assert!(matches_language("Пациент говорит об отце.", "ru"));
+        assert!(matches_language("Пациент әкесі туралы айтады.", "kk"));
+        assert!(!matches_language("Пациент говорит об отце.", "kk"));
+    }
+
+    #[tokio::test]
+    async fn language_rule_reaches_the_model() {
+        let (system, _) = patient_reply(&Echo, "Language: en", "en").await.unwrap();
+        assert!(system.ends_with(language_rule("en")));
+        let (system, _) = patient_reply(&Echo, "Language: kk", "kk").await.unwrap();
+        assert!(system.contains("қазақ тілінде"));
+    }
 }

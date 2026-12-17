@@ -420,11 +420,7 @@ async fn generate_input(
     .fetch_optional(&state.pool)
     .await?
     .ok_or_else(|| AppError::BadRequest("Выберите концепцию из справочника".into()))?;
-    let output_language = if state.provider.mode() == "local" {
-        "ru"
-    } else {
-        language(headers)
-    };
+    let output_language = language(headers);
     let variation = Uuid::new_v4();
     let bytes = variation.as_bytes();
     let occupations = [
@@ -475,7 +471,7 @@ async fn generate_input(
         }
     })
     .to_string();
-    let generated = generate_case(state.provider.as_ref(), &prompt)
+    let generated = generate_case(state.provider.as_ref(), &prompt, output_language)
         .await
         .map_err(|error| AppError::Generation(error.to_string()))?;
     let input = generated.into_input(Some(concept.id));
@@ -625,7 +621,7 @@ async fn submit_answer(
                 reasoning.question,
                 evidence_note,
             );
-            let mut ai_eval = evaluate_answer(state.provider.as_ref(), &prompt)
+            let mut ai_eval = evaluate_answer(state.provider.as_ref(), &prompt, lang)
                 .await
                 .map_err(AppError::Internal)?;
             ai_eval.method = Some("ai-semantic-v1".into());
@@ -659,7 +655,7 @@ async fn submit_answer(
         request.hypothesis,
         evidence_note,
     );
-    let mut evaluation = evaluate_answer(state.provider.as_ref(), &prompt)
+    let mut evaluation = evaluate_answer(state.provider.as_ref(), &prompt, lang)
         .await
         .map_err(AppError::Internal)?;
     crate::learning::apply_quote_check(&mut evaluation, &unverified, lang);
@@ -726,7 +722,7 @@ async fn patient_chat(
         history,
         message,
     );
-    let (mut reply, detected_qtype) = patient_reply(state.provider.as_ref(), &prompt)
+    let (mut reply, detected_qtype) = patient_reply(state.provider.as_ref(), &prompt, language(&headers))
         .await
         .map_err(AppError::Internal)?;
     let lower_reply = reply.to_lowercase();
