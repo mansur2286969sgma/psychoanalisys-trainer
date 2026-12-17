@@ -2,7 +2,8 @@
 import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import Link from "next/link";
-import { api, ApiError, type Answer, type CaseItem, type ChatTurn, type Concept, type LearningMaterial, type PatientMood, type Reasoning } from "@/lib/api";
+import { SessionReview } from "@/components/SessionReview";
+import { api, ApiError, type Answer, type CaseItem, type ChatTurn, type Concept, type LearningMaterial, type PatientMood, type Reasoning, type TrajectoryPoint } from "@/lib/api";
 import { useLocale } from "@/lib/locale";
 import { rules } from "@/lib/expert";
 import Feedback from "./Feedback";
@@ -143,6 +144,7 @@ function PatientChat({caseId,storageKey,assessmentMode}:{caseId:string;storageKe
   const {t}=useLocale();
   const [history,setHistory]=useState<ChatTurn[]>(()=>readChat(storageKey));
   const [stateLabel,setStateLabel]=useState<PatientMood>("настороже");
+  const [points,setPoints]=useState<TrajectoryPoint[]>([]);
   const [message,setMessage]=useState("");
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
@@ -151,6 +153,7 @@ function PatientChat({caseId,storageKey,assessmentMode}:{caseId:string;storageKe
     api.getPatientChatHistory(caseId).then(data=>{
       if(cancelled)return;
       setStateLabel(data.stateLabel);
+      setPoints(data.trajectory??[]);
       const loaded:ChatTurn[]=data.messages.map(item=>({role:item.role,content:item.content}));
       setHistory(loaded);
       try{
@@ -170,6 +173,7 @@ function PatientChat({caseId,storageKey,assessmentMode}:{caseId:string;storageKe
       const next:ChatTurn[]=[...history,{role:"student",content:question},{role:"patient",content:result.reply}];
       setHistory(next);
       setStateLabel(result.stateLabel);
+      setPoints(prev=>[...prev,result.point]);
       try{localStorage.setItem(storageKey,JSON.stringify(next));}catch{}
       setMessage("");
     } catch(reason) { setError(reason instanceof Error?reason.message:String(reason)); }
@@ -182,6 +186,7 @@ function PatientChat({caseId,storageKey,assessmentMode}:{caseId:string;storageKe
       const res=await api.resetPatientChat(caseId,assessmentMode);
       setStateLabel(res.stateLabel);
       setHistory([]);
+      setPoints([]);
       try{localStorage.removeItem(storageKey);}catch{}
     } catch(reason) { setError(reason instanceof Error?reason.message:String(reason)); }
     finally { setBusy(false); }
@@ -191,6 +196,7 @@ function PatientChat({caseId,storageKey,assessmentMode}:{caseId:string;storageKe
     <div className="practice-toolbar"><h3>{t("Диалог с виртуальным пациентом")}</h3><div className="practice-toolbar"><span className={`patient-mood ${moodClass}`} title={t("Состояние пациента")}>{t(stateLabel)}</span><span className="chat-badge">{t("Учебная симуляция")}</span>{history.length>0&&assessmentMode!=="exam"&&<button type="button" className="button-secondary" onClick={clearChat} disabled={busy}>{t("Очистить диалог")}</button>}</div></div>
     <p className="inline-notice">{t("Задавайте вопросы по кейсу. Пациент не раскрывает скрытый конфликт напрямую.")}</p>
     {history.length>0&&<div className="chat-transcript" aria-live="polite">{history.map((turn,index)=><p className={`chat-line ${turn.role}`} key={`${turn.role}-${index}`}><strong>{turn.role==="student"?t("Вы"):t("Пациент")}:</strong> {turn.content}</p>)}</div>}
+    {assessmentMode!=="exam"&&<SessionReview points={points} questions={history.filter(turn=>turn.role==="student").map(turn=>turn.content)}/>}
     {error&&<p role="alert" className="error-panel">{t(error)}</p>}
     <form onSubmit={ask} className="chat-form"><input value={message} maxLength={2000} onChange={event=>setMessage(event.target.value)} placeholder={t("Например: Что вы чувствуете в этот момент?")} aria-label={t("Вопрос пациенту")}/><button className="button-primary" type="submit" disabled={busy||!message.trim()}>{t(busy?"Пациент думает…":"Задать вопрос")}</button></form>
   </section>;

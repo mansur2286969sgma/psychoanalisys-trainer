@@ -26,6 +26,17 @@
 .chat-line { margin: 0; padding: 9px 11px; border-radius: 6px; line-height: 1.55; }
 .chat-line.student { background: #edf4ef; }
 .chat-line.patient { background: #f3eee8; }
+.session-review { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: white; }
+.session-review summary { cursor: pointer; font-weight: 600; }
+.session-review svg { width: 100%; max-width: 480px; height: auto; display: block; margin: 8px 0 4px; }
+.session-review polyline { fill: none; stroke-width: 2; }
+.session-review .trust { stroke: var(--forest); color: var(--forest); }
+.session-review .resistance { stroke: #b4543f; color: #b4543f; stroke-dasharray: 4 3; }
+.session-review circle { fill: #8a8a8a; stroke: white; stroke-width: 1.5; }
+.session-review circle.q-open, .session-review circle.q-empathic { fill: var(--forest); }
+.session-review circle.q-leading, .session-review circle.q-rude { fill: #b4543f; }
+.session-legend span { font-weight: 600; margin-right: 12px; }
+.session-review ul { margin: 4px 0 0; padding-left: 18px; }
 .chat-form { display: grid; grid-template-columns: 1fr auto; gap: 9px; }
 .chat-form input { min-width: 0; border: 1px solid var(--line); padding: 12px; border-radius: 6px; background: white; color: var(--ink); }
 @media (max-width: 700px) { .chat-form { grid-template-columns: 1fr; } }

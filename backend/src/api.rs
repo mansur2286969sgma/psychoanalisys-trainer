@@ -22,6 +22,7 @@ use crate::{
         HintRequest, HintResponse, HistoryItem, PatientChatHistoryResponse, PatientChatLog,
         PatientChatRequest, PatientChatResetRequest, PatientChatResetResponse, PatientChatResponse,
         PatientMessageView, ProgressItem, ReviewRequest, StudentSnapshot, TeacherReview,
+        TrajectoryPoint,
     },
 };
 
@@ -771,6 +772,11 @@ async fn patient_chat(
     Ok(Json(PatientChatResponse {
         reply,
         state_label: crate::patient_state::resolve_patient_mood(next_state).to_owned(),
+        point: TrajectoryPoint {
+            question_type: detected_qtype.as_str().to_owned(),
+            trust: next_state.trust,
+            resistance: next_state.resistance,
+        },
     }))
 }
 
@@ -893,9 +899,24 @@ async fn patient_chat_history(
         load_or_init_patient_state(&state.pool, &id, &current_student).await?;
     let messages =
         load_patient_messages(&state.pool, &id, &current_student, Some(session_id)).await?;
+    let types: Vec<&str> = messages
+        .iter()
+        .filter(|m| m.role == "student")
+        .map(|m| m.question_type.as_deref().unwrap_or("closed"))
+        .collect();
+    let trajectory = types
+        .iter()
+        .zip(crate::patient_state::replay(types.iter().copied()))
+        .map(|(qtype, s)| TrajectoryPoint {
+            question_type: (*qtype).to_owned(),
+            trust: s.trust,
+            resistance: s.resistance,
+        })
+        .collect();
     Ok(Json(PatientChatHistoryResponse {
         messages,
         state_label: crate::patient_state::resolve_patient_mood(patient_state).to_owned(),
+        trajectory,
     }))
 }
 
@@ -1623,6 +1644,8 @@ mod tests {
         let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
         let reply: serde_json::Value = serde_json::from_slice(&body).unwrap();
         assert!(reply["reply"].as_str().unwrap().contains("тревог"));
+        assert_eq!(reply["point"]["questionType"], "empathic");
+        assert_eq!(reply["point"]["trust"], 2);
         assert!(
             !reply["reply"]
                 .as_str()
@@ -1651,6 +1674,7 @@ mod tests {
         assert_eq!(messages[0]["sessionId"], 1);
         assert_eq!(messages[1]["role"], "patient");
         assert_eq!(history_payload["stateLabel"], "настороже");
+        assert_eq!(history_payload["trajectory"], serde_json::json!([{"questionType":"empathic","trust":2,"resistance":2}]));
 
         let exam_reset_res = app
             .clone()

@@ -64,6 +64,18 @@ pub fn apply_question_effect(
     }
 }
 
+/// Траектория сессии: состояние после каждого вопроса студента, с начального состояния.
+pub fn replay<'a>(question_types: impl IntoIterator<Item = &'a str>) -> Vec<PatientStateValues> {
+    question_types
+        .into_iter()
+        .scan(PatientStateValues::default(), |state, raw| {
+            let qtype = QuestionType::from_str_opt(raw).unwrap_or(QuestionType::Closed);
+            *state = apply_question_effect(*state, qtype);
+            Some(*state)
+        })
+        .collect()
+}
+
 /// Строгий порядок проверки статуса: замкнут -> открыт -> настороже.
 pub fn resolve_patient_mood(state: PatientStateValues) -> &'static str {
     if state.trust == 0 || (state.trust <= 1 && state.resistance >= 3) {
@@ -376,5 +388,14 @@ mod tests {
             classify_question_offline("Вы работаете там давно?"),
             QuestionType::Closed
         );
+    }
+
+    #[test]
+    fn replay_matches_step_by_step_state() {
+        let path = replay(["empathic", "open", "rude", "leading"]);
+        let trust: Vec<_> = path.iter().map(|s| s.trust).collect();
+        let resistance: Vec<_> = path.iter().map(|s| s.resistance).collect();
+        assert_eq!(trust, [2, 3, 2, 2]);
+        assert_eq!(resistance, [2, 2, 3, 4]);
     }
 }

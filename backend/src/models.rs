@@ -269,6 +269,16 @@ pub struct AdminActivity {
 pub struct PatientChatResponse {
     pub reply: String,
     pub state_label: String,
+    pub point: TrajectoryPoint,
+}
+
+/// Состояние пациента после одного вопроса студента — для разбора сессии.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrajectoryPoint {
+    pub question_type: String,
+    pub trust: i32,
+    pub resistance: i32,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -276,6 +286,7 @@ pub struct PatientChatResponse {
 pub struct PatientChatHistoryResponse {
     pub messages: Vec<PatientMessageView>,
     pub state_label: String,
+    pub trajectory: Vec<TrajectoryPoint>,
 }
 
 #[derive(Clone, Debug, Deserialize, Default)]
