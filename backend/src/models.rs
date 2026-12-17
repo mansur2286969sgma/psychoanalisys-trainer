@@ -151,6 +151,9 @@ fn default_assessment_mode() -> String {
 pub struct Reasoning {
     pub concept_ids: Vec<String>,
     pub observation_indices: Vec<usize>,
+    /// Реплики пациента из диалога, отмеченные студентом как наблюдения.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dialogue_quotes: Vec<String>,
     pub alternative: String,
     pub question: String,
     /// Уверенность студента в гипотезе, 0–100 (для калибровки).

@@ -106,6 +106,8 @@ pub fn validate_reasoning(reasoning: &Reasoning, public_len: usize) -> Result<()
         || reasoning.alternative.len() > 10000
         || reasoning.question.len() > 10000
         || reasoning.confidence.is_some_and(|c| c > 100)
+        || reasoning.dialogue_quotes.len() > 10
+        || reasoning.dialogue_quotes.iter().any(|q| q.trim().is_empty() || q.len() > 2000)
         || reasoning
             .observation_indices
             .iter()
@@ -156,7 +158,9 @@ pub fn assess(
         },
         RubricItem {
             id: "observations".into(),
-            points: if reasoning.observation_indices.is_empty() {
+            points: if reasoning.observation_indices.is_empty()
+                && reasoning.dialogue_quotes.is_empty()
+            {
                 0
             } else if public.len() > 6 && reasoning.observation_indices.len() * 2 > public.len() {
                 10
@@ -215,6 +219,7 @@ pub fn assess(
             .observation_indices
             .iter()
             .map(|&i| public[i].clone())
+            .chain(reasoning.dialogue_quotes.iter().map(|q| format!("Пациент: {q}")))
             .collect(),
         feedback: feedback.into(),
         next_question: question.into(),
@@ -241,6 +246,7 @@ mod tests {
             alternative: "Возможно влияние недавних впечатлений".into(),
             question: "Какие ассоциации возникают к образу сна?".into(),
             confidence: Some(70),
+            dialogue_quotes: vec![],
         }
     }
     #[test]
@@ -325,5 +331,17 @@ mod tests {
         assert!(validate_reasoning(&value, 2).is_err());
         value.confidence = Some(100);
         assert!(validate_reasoning(&value, 2).is_ok());
+    }
+
+    #[test]
+    fn dialogue_quote_counts_as_observation() {
+        let mut value = sample();
+        value.observation_indices.clear();
+        value.dialogue_quotes = vec!["Я всегда боюсь подвести отца.".into()];
+        let public = observations("Один факт. Другой факт!");
+        let eval = assess("Достаточно длинная гипотеза", value, &expected(), &public, "ru").unwrap();
+        let item = eval.rubric.iter().find(|r| r.id == "observations").unwrap();
+        assert_eq!(item.points, 20);
+        assert_eq!(eval.supporting_evidence, ["Пациент: Я всегда боюсь подвести отца."]);
     }
 }

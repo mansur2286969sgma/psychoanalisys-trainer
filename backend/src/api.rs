@@ -577,6 +577,15 @@ async fn submit_answer(
         }
         let public_observations = crate::learning::observations(&row.presenting_problem);
         crate::learning::validate_reasoning(&reasoning, public_observations.len())?;
+        if reasoning
+            .dialogue_quotes
+            .iter()
+            .any(|q| !sources[1..].contains(&q.as_str()))
+        {
+            return Err(AppError::BadRequest(
+                "Цитата из диалога не найдена в ответах пациента".into(),
+            ));
+        }
         let mut evaluation = if state.provider.mode() == "templates" {
             crate::learning::assess(
                 &request.hypothesis,
@@ -597,6 +606,7 @@ async fn submit_answer(
                 .observation_indices
                 .iter()
                 .map(|&i| public_observations[i].as_str())
+                .chain(reasoning.dialogue_quotes.iter().map(String::as_str))
                 .collect::<Vec<_>>();
             let prompt = format!(
                 "Language: {}\nAssessment mode: {}\nОтветь на этом языке.\nПубличное описание: {}\nСкрытый конфликт: {}\nОжидаемые учебные концепции: {}\nВыбранные студентом концепции: {}\nВыбранные наблюдения ({} из {}): {}\nГипотеза студента: {}\nАльтернативное объяснение: {}\nУточняющий вопрос: {}{}",
@@ -1690,6 +1700,21 @@ mod tests {
         assert_eq!(reply["point"]["questionType"], "empathic");
         assert_eq!(reply["point"]["trust"], 2);
         assert_eq!(reply["revealed"], 0);
+        let real = reply["reply"].as_str().unwrap();
+        for (quote, status) in [(real, StatusCode::OK), ("Я этого не говорил", StatusCode::BAD_REQUEST)] {
+            let payload = serde_json::json!({"hypothesis":"Возможен внутренний конфликт желаний","reasoning":{"conceptIds":[],"observationIndices":[],"dialogueQuotes":[quote],"alternative":"","question":""}});
+            let response = app
+                .clone()
+                .oneshot(build_request(
+                    "POST",
+                    &format!("/api/cases/{id}/answers"),
+                    "student",
+                    Body::from(payload.to_string()),
+                ))
+                .await
+                .unwrap();
+            assert_eq!(response.status(), status);
+        }
         assert!(
             !reply["reply"]
                 .as_str()
@@ -1835,7 +1860,7 @@ mod tests {
         let activity: serde_json::Value = serde_json::from_slice(&activity_body).unwrap();
         assert!(activity["students"].as_array().unwrap().iter().any(|s| s["email"] == "admin@gmail.com" && s["name"] == "Админ"));
         assert_eq!(activity["patientChats"].as_array().unwrap().len(), 2);
-        assert_eq!(activity["answers"].as_array().unwrap().len(), 1);
+        assert_eq!(activity["answers"].as_array().unwrap().len(), 2);
     }
 
     #[tokio::test]
