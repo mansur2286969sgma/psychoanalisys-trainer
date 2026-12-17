@@ -1,0 +1,9 @@
+*
+!Dockerfile
+!requirements.txt
+!model.py
+!train.py
+!predict.py
+!prepare_data.py
+!data/
+!data/freud-75132.txt

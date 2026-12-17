@@ -1,0 +1,20 @@
+{
+  "checked_on": "2026-10-27",
+  "project": "D:\\Desktop\\AiSana\\psychoanalysis-trainer\\freud-neural-draft",
+  "image": "freud-neural-draft:cpu",
+  "image_id": "sha256:e58158798f8f6b1023e26868f20a666b6c3f19696c2b615ef6f7b659923458a2",
+  "python": "3.11.18",
+  "pytorch": "2.10.0+cpu",
+  "cuda": false,
+  "training_epochs": 5,
+  "baseline_validation_loss": 4.4077013492584225,
+  "final_validation_loss": 1.446944272518158,
+  "final_validation_character_accuracy": 0.5709635416666666,
+  "new_characters": 800,
+  "network_during_train_and_predict": "none",
+  "models_persisted": true,
+  "prediction_with_readonly_weights": true,
+  "empty_data_offline_initialization": true,
+  "weights_sha256": "EFFC0FFCB616CDF4A2B8665756173E6B3C9E1065F868A5A7A4A48EE2014A156B",
+  "generated_sha256": "8D346271D1D313A7A8457FA8BFCB07B780A6962DA2027BF8A194DC2B8AD16E43"
+}

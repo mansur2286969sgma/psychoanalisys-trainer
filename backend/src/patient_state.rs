@@ -1,0 +1,380 @@
+use serde::Deserialize;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum QuestionType {
+    Open,
+    Closed,
+    Leading,
+    Rude,
+    Empathic,
+}
+
+impl QuestionType {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Open => "open",
+            Self::Closed => "closed",
+            Self::Leading => "leading",
+            Self::Rude => "rude",
+            Self::Empathic => "empathic",
+        }
+    }
+
+    pub fn from_str_opt(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "open" => Some(Self::Open),
+            "closed" => Some(Self::Closed),
+            "leading" => Some(Self::Leading),
+            "rude" => Some(Self::Rude),
+            "empathic" => Some(Self::Empathic),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PatientStateValues {
+    pub trust: i32,
+    pub resistance: i32,
+}
+
+impl Default for PatientStateValues {
+    fn default() -> Self {
+        Self {
+            trust: 1,
+            resistance: 2,
+        }
+    }
+}
+
+/// Единственная точка изменения состояния пациента (trust/resistance в диапазоне 0..4).
+pub fn apply_question_effect(
+    state: PatientStateValues,
+    question_type: QuestionType,
+) -> PatientStateValues {
+    let (dt, dr) = match question_type {
+        QuestionType::Empathic | QuestionType::Open => (1, 0),
+        QuestionType::Leading => (0, 1),
+        QuestionType::Rude => (-1, 1),
+        QuestionType::Closed => (0, 0),
+    };
+    PatientStateValues {
+        trust: (state.trust + dt).clamp(0, 4),
+        resistance: (state.resistance + dr).clamp(0, 4),
+    }
+}
+
+/// Строгий порядок проверки статуса: замкнут -> открыт -> настороже.
+pub fn resolve_patient_mood(state: PatientStateValues) -> &'static str {
+    if state.trust == 0 || (state.trust <= 1 && state.resistance >= 3) {
+        "замкнут"
+    } else if state.trust >= 3 && state.resistance <= 2 {
+        "открыт"
+    } else {
+        "настороже"
+    }
+}
+
+#[derive(Deserialize)]
+struct RawPatientLlmPayload {
+    reply: Option<String>,
+    question_type: Option<String>,
+}
+
+fn strip_think_and_fences(raw: &str) -> String {
+    let mut text = raw.to_owned();
+    while let Some(start) = text.find("<think>") {
+        if let Some(rel_end) = text[start..].find("</think>") {
+            let end = start + rel_end + "</think>".len();
+            text.replace_range(start..end, "");
+        } else {
+            text.truncate(start);
+            break;
+        }
+    }
+    let trimmed = text.trim();
+    if let Some(rest) = trimmed.strip_prefix("```") {
+        let after_lang = if let Some(nl) = rest.find('\n') {
+            &rest[nl + 1..]
+        } else {
+            rest
+        };
+        let without_end = after_lang.trim_end();
+        let body = without_end
+            .strip_suffix("```")
+            .unwrap_or(without_end)
+            .trim();
+        return body.to_owned();
+    }
+    trimmed.to_owned()
+}
+
+pub fn parse_patient_llm_response(raw: &str) -> (String, QuestionType) {
+    let cleaned = strip_think_and_fences(raw);
+    if let Ok(payload) = serde_json::from_str::<RawPatientLlmPayload>(&cleaned) {
+        if let Some(reply) = payload
+            .reply
+            .map(|s| s.trim().to_owned())
+            .filter(|s| !s.is_empty())
+        {
+            let qtype = payload
+                .question_type
+                .as_deref()
+                .and_then(QuestionType::from_str_opt)
+                .unwrap_or(QuestionType::Closed);
+            return (reply, qtype);
+        }
+    }
+    let fallback = if cleaned.is_empty() {
+        raw.trim().to_owned()
+    } else {
+        cleaned
+    };
+    (fallback, QuestionType::Closed)
+}
+
+/// Офлайн-классификатор вопроса студента.
+/// Порядок важен: грубость и наводящие обороты проверяются раньше открытых слов.
+pub fn classify_question_offline(text: &str) -> QuestionType {
+    let lower = text.trim().to_lowercase();
+
+    const RUDE_MARKERS: &[&str] = &[
+        "дурак",
+        "идиот",
+        "тупой",
+        "бред",
+        "чушь",
+        "заткнись",
+        "пошёл",
+        "пошел",
+        "мудак",
+        "сука",
+        "бля",
+        "хуй",
+        "пизд",
+        "ебан",
+        "долбо",
+        "stupid",
+        "idiot",
+        "shut up",
+        "fuck",
+    ];
+    if RUDE_MARKERS.iter().any(|m| lower.contains(m)) {
+        return QuestionType::Rude;
+    }
+
+    const LEADING_MARKERS: &[&str] = &[
+        "почему не",
+        "почему вы не",
+        "почему ты не",
+        "ведь ты",
+        "ведь вы",
+        "не так ли",
+        "правда ведь",
+        "разве не",
+        "вы же",
+        "ты же",
+        "не кажется ли",
+        "согласитесь",
+        "don't you think",
+        "isn't it",
+    ];
+    if LEADING_MARKERS.iter().any(|m| lower.contains(m)) {
+        return QuestionType::Leading;
+    }
+
+    const EMPATHIC_MARKERS: &[&str] = &[
+        "понимаю",
+        "сочувствую",
+        "наверное тяжело",
+        "должно быть тяжело",
+        "должно быть трудно",
+        "непросто",
+        "как вы себя чувствуете",
+        "что вы чувствуете",
+        "переживаете",
+        "мне жаль",
+        "поддерживаю",
+        "i understand",
+        "must be hard",
+        "sounds difficult",
+    ];
+    if EMPATHIC_MARKERS.iter().any(|m| lower.contains(m)) {
+        return QuestionType::Empathic;
+    }
+
+    const OPEN_MARKERS: &[&str] = &[
+        "как ",
+        "что ",
+        "почему ",
+        "зачем ",
+        "каким образом",
+        "расскажите",
+        "опишите",
+        "поделитесь",
+        "вспомните",
+        "когда вы впервые",
+        "how ",
+        "what ",
+        "why ",
+        "tell me",
+        "describe",
+    ];
+    if OPEN_MARKERS.iter().any(|m| lower.contains(m)) {
+        return QuestionType::Open;
+    }
+
+    QuestionType::Closed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn apply_question_effect_handles_all_types_and_clamps() {
+        let init = PatientStateValues::default(); // trust=1, resistance=2
+
+        assert_eq!(
+            apply_question_effect(init, QuestionType::Empathic),
+            PatientStateValues {
+                trust: 2,
+                resistance: 2
+            }
+        );
+        assert_eq!(
+            apply_question_effect(init, QuestionType::Open),
+            PatientStateValues {
+                trust: 2,
+                resistance: 2
+            }
+        );
+        assert_eq!(
+            apply_question_effect(init, QuestionType::Leading),
+            PatientStateValues {
+                trust: 1,
+                resistance: 3
+            }
+        );
+        assert_eq!(
+            apply_question_effect(init, QuestionType::Rude),
+            PatientStateValues {
+                trust: 0,
+                resistance: 3
+            }
+        );
+        assert_eq!(apply_question_effect(init, QuestionType::Closed), init);
+
+        // Clamp upper bound (4)
+        let max_state = PatientStateValues {
+            trust: 4,
+            resistance: 4,
+        };
+        assert_eq!(
+            apply_question_effect(max_state, QuestionType::Open),
+            max_state
+        );
+        assert_eq!(
+            apply_question_effect(max_state, QuestionType::Leading),
+            max_state
+        );
+
+        // Clamp lower bound (0)
+        let min_trust = PatientStateValues {
+            trust: 0,
+            resistance: 4,
+        };
+        assert_eq!(
+            apply_question_effect(min_trust, QuestionType::Rude),
+            min_trust
+        );
+    }
+
+    #[test]
+    fn resolve_patient_mood_checks_closed_open_guarded_order() {
+        // замкнут
+        assert_eq!(
+            resolve_patient_mood(PatientStateValues {
+                trust: 0,
+                resistance: 0
+            }),
+            "замкнут"
+        );
+        assert_eq!(
+            resolve_patient_mood(PatientStateValues {
+                trust: 1,
+                resistance: 3
+            }),
+            "замкнут"
+        );
+        // открыт
+        assert_eq!(
+            resolve_patient_mood(PatientStateValues {
+                trust: 3,
+                resistance: 2
+            }),
+            "открыт"
+        );
+        assert_eq!(
+            resolve_patient_mood(PatientStateValues {
+                trust: 4,
+                resistance: 1
+            }),
+            "открыт"
+        );
+        // настороже (включая начальное состояние 1/2 и высокий trust с высоким resistance)
+        assert_eq!(
+            resolve_patient_mood(PatientStateValues::default()),
+            "настороже"
+        );
+        assert_eq!(
+            resolve_patient_mood(PatientStateValues {
+                trust: 3,
+                resistance: 3
+            }),
+            "настороже"
+        );
+    }
+
+    #[test]
+    fn parse_patient_llm_response_strips_think_and_fences_with_fallback() {
+        let wrapped = "<think>reasoning here</think>\n```json\n{\"reply\": \"Мне тяжело об этом говорить.\", \"question_type\": \"empathic\"}\n```";
+        let (reply, qtype) = parse_patient_llm_response(wrapped);
+        assert_eq!(reply, "Мне тяжело об этом говорить.");
+        assert_eq!(qtype, QuestionType::Empathic);
+
+        let invalid = "<think>oops</think>\nПросто текст без JSON";
+        let (reply2, qtype2) = parse_patient_llm_response(invalid);
+        assert_eq!(reply2, "Просто текст без JSON");
+        assert_eq!(qtype2, QuestionType::Closed);
+    }
+
+    #[test]
+    fn offline_classifier_checks_leading_before_open_words() {
+        // Содержит "почему" (открытое слово), но начинается с "почему не" (leading)
+        assert_eq!(
+            classify_question_offline("Почему не сказать ему прямо?"),
+            QuestionType::Leading
+        );
+        assert_eq!(
+            classify_question_offline("Ведь ты боишься отца, не так ли?"),
+            QuestionType::Leading
+        );
+        assert_eq!(
+            classify_question_offline("Что за бред ты несёшь?"),
+            QuestionType::Rude
+        );
+        assert_eq!(
+            classify_question_offline("Понимаю, вам сейчас непросто об этом говорить."),
+            QuestionType::Empathic
+        );
+        assert_eq!(
+            classify_question_offline("Расскажите подробнее об этом случае."),
+            QuestionType::Open
+        );
+        assert_eq!(
+            classify_question_offline("Вы работаете там давно?"),
+            QuestionType::Closed
+        );
+    }
+}

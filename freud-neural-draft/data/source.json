@@ -1,0 +1,82 @@
+{
+  "total_works": 16,
+  "total_chars": 3754009,
+  "total_words": 629783,
+  "categories": {
+    "book": 5,
+    "case_history": 2,
+    "lectures": 1,
+    "paper": 8
+  },
+  "sources": [
+    {
+      "ebook_id": 75132,
+      "title": "Selected papers on hysteria and other psychoneuroses",
+      "download_url": "https://www.gutenberg.org/cache/epub/75132/pg75132.txt",
+      "raw_sha256": "c076f476c92d06e6a7d796dbab81b14f65bde05f0cf15a180bed554c5ea43169",
+      "year": 1909,
+      "language": "en",
+      "rights": "Public domain in USA per Gutenberg. Full license in raw source."
+    },
+    {
+      "ebook_id": 66048,
+      "title": "The Interpretation of Dreams",
+      "category": "book",
+      "download_url": "https://www.gutenberg.org/cache/epub/66048/pg66048.txt",
+      "raw_sha256": "8973b83e306ba0baeec4c4e60395d9f990a3c81a7354b618cb82a61800dde34a",
+      "year": 1900,
+      "language": "en",
+      "rights": "Public domain in USA per Gutenberg. Full license in raw source."
+    },
+    {
+      "ebook_id": 38219,
+      "title": "A General Introduction to Psychoanalysis",
+      "category": "lectures",
+      "download_url": "https://www.gutenberg.org/cache/epub/38219/pg38219.txt",
+      "raw_sha256": "fc6ebdfbc0985cceee60bb5b8c93b88bbf100d2e39dfcbfdb7ae0c91d13a1438",
+      "year": 1920,
+      "language": "en",
+      "rights": "Public domain in USA per Gutenberg. Full license in raw source."
+    },
+    {
+      "ebook_id": 15489,
+      "title": "Dream Psychology: Psychoanalysis for Beginners",
+      "category": "book",
+      "download_url": "https://www.gutenberg.org/cache/epub/15489/pg15489.txt",
+      "raw_sha256": "994e7de3c23371ab99b2163af5ceea77926368aa360963c56187ca630892d3c9",
+      "year": 1920,
+      "language": "en",
+      "rights": "Public domain in USA per Gutenberg. Full license in raw source."
+    },
+    {
+      "ebook_id": 14969,
+      "title": "Three Contributions to the Theory of Sex",
+      "category": "book",
+      "download_url": "https://www.gutenberg.org/cache/epub/14969/pg14969.txt",
+      "raw_sha256": "7d4b4eafec51236d242bacda75c7b33f58b4e77868738cbb040899d52fe16bff",
+      "year": 1905,
+      "language": "en",
+      "rights": "Public domain in USA per Gutenberg. Full license in raw source."
+    },
+    {
+      "ebook_id": 41214,
+      "title": "Totem and Taboo",
+      "category": "book",
+      "download_url": "https://www.gutenberg.org/cache/epub/41214/pg41214.txt",
+      "raw_sha256": "c75f9750546d2fe65dd59f2b3209190a54bc910884a6bc8b0a69b2644421bccf",
+      "year": 1913,
+      "language": "en",
+      "rights": "Public domain in USA per Gutenberg. Full license in raw source."
+    },
+    {
+      "ebook_id": 35877,
+      "title": "Group Psychology and the Analysis of the Ego",
+      "category": "book",
+      "download_url": "https://www.gutenberg.org/cache/epub/35877/pg35877.txt",
+      "raw_sha256": "567795d37d45c3bf16400983e8c1bcf45f4d3ca6ede3283dd781945fcc70d540",
+      "year": 1921,
+      "language": "en",
+      "rights": "Public domain in USA per Gutenberg. Full license in raw source."
+    }
+  ]
+}

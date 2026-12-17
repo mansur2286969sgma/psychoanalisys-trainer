@@ -1,0 +1,264 @@
+mod local;
+mod mock;
+mod offline;
+mod real;
+mod templates;
+
+use std::{env, sync::Arc};
+
+use anyhow::{Context, anyhow};
+use async_trait::async_trait;
+use serde::de::DeserializeOwned;
+
+use crate::models::{Evaluation, GeneratedCase};
+
+pub use local::LocalProvider;
+pub use mock::MockProvider;
+pub use real::RealProvider;
+
+#[async_trait]
+pub trait AiProvider: Send + Sync {
+    fn mode(&self) -> &'static str {
+        "external"
+    }
+    fn model_name(&self) -> Option<&str> {
+        None
+    }
+    async fn complete_case(&self, system: &str, user: &str) -> anyhow::Result<String> {
+        self.complete(system, user).await
+    }
+    async fn complete(&self, system_prompt: &str, user_prompt: &str) -> anyhow::Result<String>;
+}
+
+pub fn provider_from_env() -> anyhow::Result<Arc<dyn AiProvider>> {
+    if env::var("OFFLINE_ONLY").as_deref() == Ok("1") {
+        return Ok(Arc::new(MockProvider));
+    }
+    if env::var("AI_PROVIDER").as_deref() == Ok("ollama") {
+        return Ok(Arc::new(LocalProvider::new(
+            env::var("OLLAMA_BASE_URL").unwrap_or_else(|_| "http://127.0.0.1:11435".into()),
+            env::var("OLLAMA_MODEL").unwrap_or_else(|_| "qwen3:8b-q4_K_M".into()),
+        )?));
+    }
+    match env::var("AI_API_KEY")
+        .ok()
+        .filter(|key| !key.trim().is_empty())
+    {
+        Some(api_key) => Ok(Arc::new(RealProvider::new(
+            api_key,
+            env::var("AI_BASE_URL").unwrap_or_else(|_| "https://api.openai.com/v1".into()),
+            env::var("AI_MODEL").unwrap_or_else(|_| "gpt-4o-mini".into()),
+        ))),
+        None => {
+            tracing::info!("AI_API_KEY не задан, используется MockProvider");
+            Ok(Arc::new(MockProvider))
+        }
+    }
+}
+
+pub async fn generate_case(
+    provider: &dyn AiProvider,
+    user_prompt: &str,
+) -> anyhow::Result<GeneratedCase> {
+    let system_prompt = format!(
+        "{}\n\n{}",
+        include_str!("../../prompts/generator.md"),
+        include_str!("../../prompts/freud-context.md")
+    );
+    let generated: GeneratedCase =
+        parse_with_retry(provider, &system_prompt, user_prompt, true).await?;
+    if provider.mode() == "local" {
+        anyhow::ensure!(
+            generated.presenting_problem.chars().count() >= 800
+                && generated.background.chars().count() >= 250
+                && generated.hidden_conflict.chars().count() >= 40
+                && (18..=90).contains(&generated.patient_age)
+                && generated.evidence.len() >= 2
+                && generated.possible_interpretations.len() >= 2,
+            "Модель вернула неполный кейс. Повторите генерацию."
+        );
+        // The local integration generates Russian content regardless of the UI language.
+        let text = format!(
+            "{} {} {}",
+            generated.presenting_problem, generated.background, generated.hidden_conflict
+        );
+        let letters = text.chars().filter(|c| c.is_alphabetic()).count();
+        let russian = text
+            .chars()
+            .filter(|c| ('А'..='я').contains(c) || *c == 'ё' || *c == 'Ё')
+            .count();
+        anyhow::ensure!(
+            russian * 100 >= letters * 80,
+            "Модель вернула текст не на русском языке. Повторите генерацию."
+        );
+    }
+    Ok(generated)
+}
+
+pub async fn evaluate_answer(
+    provider: &dyn AiProvider,
+    user_prompt: &str,
+) -> anyhow::Result<Evaluation> {
+    let system_prompt = include_str!("../../prompts/evaluator.md");
+    parse_with_retry(provider, system_prompt, user_prompt, false).await
+}
+
+pub async fn patient_reply(
+    provider: &dyn AiProvider,
+    user_prompt: &str,
+) -> anyhow::Result<(String, crate::patient_state::QuestionType)> {
+    let content = provider
+        .complete(include_str!("../../prompts/patient.md"), user_prompt)
+        .await?;
+    let (reply, question_type) = crate::patient_state::parse_patient_llm_response(&content);
+    anyhow::ensure!(!reply.trim().is_empty(), "ИИ не вернул ответ пациента");
+    Ok((reply, question_type))
+}
+
+pub fn fallback_hint(step: i64, issued_count: i64, lang: &str) -> String {
+    let idx = issued_count.max(0) as usize;
+    let pool: &[&str] = match (lang, step) {
+        ("en", 1) => &[
+            "Which recurring reaction in the case description stands out most to you?",
+            "How does the patient's behavior point to an inner contradiction?",
+        ],
+        ("en", 2) => &[
+            "Which exact sentence in the case description supports your view?",
+            "What concrete detail in the text backs up your choice?",
+        ],
+        ("en", 3) => &[
+            "What in the case text might contradict your current hypothesis?",
+            "Which detail in the patient's words does your hypothesis leave unexplained?",
+        ],
+        ("en", 4) => &[
+            "What else could explain this same behavior without your main assumption?",
+            "Could situational stress or external pressure account for these symptoms?",
+        ],
+        ("en", _) => &[
+            "How would the patient's answer to your question distinguish your hypothesis from an alternative?",
+            "What open, non-leading wording could invite the patient to reflect further?",
+        ],
+        ("kk", 1) => &[
+            "Кейс сипаттамасындағы қай қайталанатын реакция сізге ең маңызды болып көрінеді?",
+            "Пациенттің мінез-құлқы қандай ішкі қайшылықты көрсетуі мүмкін?",
+        ],
+        ("kk", 2) => &[
+            "Болжамыңызды негіздеу үшін сипаттамадағы қай нақты сөйлемге сүйенесіз?",
+            "Мәтіндегі қай деталь таңдауыңызды дәлелдейді?",
+        ],
+        ("kk", 3) => &[
+            "Мәтінде сіздің қазіргі гипотезаңызға қайшы келетін не бар?",
+            "Пациент сөздерінің қай бөлігін гипотезаңыз әлі түсіндірмейді?",
+        ],
+        ("kk", 4) => &[
+            "Дәл осы мінез-құлықты басқаша қалай түсіндіруге болады?",
+            "Бұл белгілерді сыртқы күйзеліс немесе шаршау арқылы түсіндіру мүмкін бе?",
+        ],
+        ("kk", _) => &[
+            "Сіздің сұрағыңыз негізгі гипотеза мен баламаны ажыратуға қалай көмектеседі?",
+            "Пациентті ойлануға жетелейтін қандай ашық тұжырымды қолдануға болады?",
+        ],
+        (_, 1) => &[
+            "Какая повторяющаяся реакция пациента в описании кажется вам ключевой?",
+            "Что в поведении пациента указывает на внутреннее противоречие?",
+            "Какие слова из текста сильнее всего связаны с уже отмеченными вами идеями?",
+        ],
+        (_, 2) => &[
+            "На какое конкретное место в описании кейса вы опираетесь?",
+            "Какая точная фраза из текста лучше всего подтверждает вашу мысль?",
+            "Какой наблюдаемый факт из кейса здесь нельзя игнорировать?",
+        ],
+        (_, 3) => &[
+            "Что в тексте кейса противоречит вашей гипотезе или не укладывается в неё?",
+            "Какую деталь из слов пациента ваша гипотеза пока не объясняет?",
+            "Не делаете ли вы вывод шире, чем позволяют выбранные цитаты?",
+        ],
+        (_, 4) => &[
+            "Что ещё могло бы объяснить то же самое поведение пациента?",
+            "Как изменилась бы картина, если причина во внешнем стрессе, а не во внутреннем конфликте?",
+            "Какое более простое, бытовое объяснение здесь стоит проверить?",
+        ],
+        _ => &[
+            "Как ваш вопрос поможет проверить или опровергнуть основную гипотезу?",
+            "Можно ли задать этот вопрос мягче, чтобы пациент не ушёл в защиту?",
+            "Какой ответ пациента заставил бы вас пересмотреть текущую версию?",
+        ],
+    };
+    pool[idx % pool.len()].to_owned()
+}
+
+pub async fn socratic_hint(
+    provider: &dyn AiProvider,
+    user_prompt: &str,
+    step: i64,
+    issued_count: i64,
+    lang: &str,
+) -> String {
+    if provider.mode() == "templates" {
+        return fallback_hint(step, issued_count, lang);
+    }
+    match provider
+        .complete(include_str!("../../prompts/hint.md"), user_prompt)
+        .await
+    {
+        Ok(raw) => {
+            let mut text = raw.as_str();
+            if let Some(end) = text.find("</think>") {
+                text = &text[end + "</think>".len()..];
+            }
+            let cleaned = text
+                .lines()
+                .map(str::trim)
+                .find(|line| !line.is_empty() && !line.starts_with("```"))
+                .unwrap_or("")
+                .trim();
+            if cleaned.is_empty() {
+                fallback_hint(step, issued_count, lang)
+            } else {
+                cleaned.to_owned()
+            }
+        }
+        Err(err) => {
+            tracing::warn!(error = %err, "Ошибка LLM при генерации подсказки, используется шаблонный фоллбэк");
+            fallback_hint(step, issued_count, lang)
+        }
+    }
+}
+
+async fn parse_with_retry<T: DeserializeOwned>(
+    provider: &dyn AiProvider,
+    system_prompt: &str,
+    user_prompt: &str,
+    is_case: bool,
+) -> anyhow::Result<T> {
+    let mut last_error = None;
+    let attempts = if is_case && provider.mode() == "local" {
+        1
+    } else {
+        2
+    };
+    for attempt in 0..attempts {
+        let prompt = if attempt == 0 {
+            user_prompt.to_owned()
+        } else {
+            format!(
+                "{user_prompt}\n\nПредыдущий ответ не был валидным JSON нужной структуры. Повтори ответ строго в требуемом JSON-формате."
+            )
+        };
+        let content = if is_case {
+            provider.complete_case(system_prompt, &prompt).await?
+        } else {
+            provider.complete(system_prompt, &prompt).await?
+        };
+        match serde_json::from_str(&content)
+            .with_context(|| "Ответ ИИ не соответствует ожидаемой JSON-схеме")
+        {
+            Ok(parsed) => return Ok(parsed),
+            Err(error) => last_error = Some(error),
+        }
+    }
+    Err(anyhow!(
+        "ИИ вернул некорректный JSON: {}",
+        last_error.unwrap()
+    ))
+}

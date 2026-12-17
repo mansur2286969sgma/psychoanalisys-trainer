@@ -1,0 +1,7 @@
+CREATE TABLE students (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL DEFAULT '',
+    email TEXT NOT NULL DEFAULT '',
+    role TEXT NOT NULL DEFAULT 'student',
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
