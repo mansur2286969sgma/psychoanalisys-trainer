@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import { api, type HistoryItem } from "@/lib/api";
+import { finalScore, summarize } from "@/lib/calibration";
 
 export default function HistoryPage() {
   const { t, locale } = useLocale();
@@ -36,6 +37,8 @@ export default function HistoryPage() {
       ) : items.length === 0 && !error ? (
         <div className="empty-state"><h2>{t("Пока нет отправленных гипотез")}</h2><p>{t("Выберите кейс и сохраните первое наблюдение.")}</p><Link className="button-primary" href="/cases">{t("Открыть каталог")}</Link></div>
       ) : (
+        <>
+        <CalibrationPanel items={items} />
         <div className="record-list">
           {items.map((item) => (
             <article className="record-row" key={item.id}>
@@ -45,7 +48,28 @@ export default function HistoryPage() {
             </article>
           ))}
         </div>
+        </>
       )}
     </div>
   );
+}
+
+function CalibrationPanel({ items }: { items: HistoryItem[] }) {
+  const { t } = useLocale();
+  const summary = summarize(items.flatMap(item => {
+    const confidence = item.evaluation.reasoning?.confidence;
+    return confidence === undefined ? [] : [{ confidence, score: finalScore(item.evaluation) }];
+  }));
+  if (!summary) return null;
+  const verdict = {
+    few: "Нужно минимум 3 разбора с указанной уверенностью, чтобы увидеть закономерность.",
+    overconfident: "Вы систематически уверены сильнее, чем подтверждают оценки. Попробуйте чаще проверять альтернативу.",
+    underconfident: "Ваши разборы лучше, чем вы думаете. Можно доверять своим наблюдениям смелее.",
+    calibrated: "Ваша уверенность хорошо совпадает с оценками.",
+  }[summary.verdict];
+  return <section className="calibration-panel">
+    <p className="eyebrow">{t("КАЛИБРОВКА УВЕРЕННОСТИ")}</p>
+    <p><strong>{t("Средняя уверенность")}:</strong> {summary.confidence}% · <strong>{t("Средняя оценка")}:</strong> {summary.score}/100 · {t("Разборов")}: {summary.count}</p>
+    <p>{t(verdict)}</p>
+  </section>;
 }

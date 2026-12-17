@@ -153,6 +153,9 @@ pub struct Reasoning {
     pub observation_indices: Vec<usize>,
     pub alternative: String,
     pub question: String,
+    /// Уверенность студента в гипотезе, 0–100 (для калибровки).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confidence: Option<u8>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]

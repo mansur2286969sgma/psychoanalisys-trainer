@@ -64,7 +64,7 @@ export type Answer = {
   createdAt: string;
 };
 
-export type Reasoning = { conceptIds: string[]; observationIndices: number[]; alternative: string; question: string };
+export type Reasoning = { conceptIds: string[]; observationIndices: number[]; alternative: string; question: string; confidence?: number };
 export type ChatTurn = { role: "student" | "patient"; content: string };
 export type PatientMood = "замкнут" | "настороже" | "открыт";
 export type PatientMessage = ChatTurn & { id: string; questionType?: string; sessionId: number; createdAt: string };

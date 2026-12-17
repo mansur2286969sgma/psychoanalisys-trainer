@@ -105,6 +105,7 @@ pub fn validate_reasoning(reasoning: &Reasoning, public_len: usize) -> Result<()
         || reasoning.observation_indices.len() > public_len
         || reasoning.alternative.len() > 10000
         || reasoning.question.len() > 10000
+        || reasoning.confidence.is_some_and(|c| c > 100)
         || reasoning
             .observation_indices
             .iter()
@@ -239,6 +240,7 @@ mod tests {
             observation_indices: vec![0],
             alternative: "Возможно влияние недавних впечатлений".into(),
             question: "Какие ассоциации возникают к образу сна?".into(),
+            confidence: Some(70),
         }
     }
     #[test]
@@ -314,5 +316,14 @@ mod tests {
         apply_quote_check(&mut eval, &["выдумка студента".into()], "ru");
         assert_eq!(eval.score, before - 10);
         assert!(eval.feedback.contains("«выдумка студента»"));
+    }
+
+    #[test]
+    fn confidence_above_100_is_rejected() {
+        let mut value = sample();
+        value.confidence = Some(101);
+        assert!(validate_reasoning(&value, 2).is_err());
+        value.confidence = Some(100);
+        assert!(validate_reasoning(&value, 2).is_ok());
     }
 }

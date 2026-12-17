@@ -1,6 +1,7 @@
 "use client";
 import type { Evaluation } from "@/lib/api";
 import { useLocale } from "@/lib/locale";
+import { finalScore, GAP_THRESHOLD } from "@/lib/calibration";
 export default function Feedback({ evaluation }: { evaluation: Evaluation }) {
   const { t } = useLocale();
   return <section className="feedback-panel" aria-live="polite">
@@ -8,6 +9,10 @@ export default function Feedback({ evaluation }: { evaluation: Evaluation }) {
     <div><p className="eyebrow">{t("ОБРАТНАЯ СВЯЗЬ")}</p><p>{evaluation.feedback}</p>
       {evaluation.assessmentMode&&<p className="inline-notice">{evaluation.assessmentMode==="exam"?t("Экзаменационный режим: итоговый балл зафиксирован."):t("Учебный режим: балл сопровождается подсказками для улучшения.")}</p>}
       {evaluation.rubric && <table className="rubric-table"><caption>{t("Баллы за структуру")}</caption><tbody>{evaluation.rubric.map(item=><tr key={item.id}><th scope="row">{t(({concepts:"Выбор концепций",hypothesis:"Текст гипотезы заполнен",observations:"Выбраны цитаты из кейса",alternative:"Альтернатива заполнена",question:"Вопрос заполнен"} as Record<string,string>)[item.id]??item.id)}</th><td>{item.points}/{item.maximum}</td></tr>)}</tbody></table>}
+      {evaluation.reasoning?.confidence!==undefined&&(()=>{
+        const gap=evaluation.reasoning.confidence-finalScore(evaluation);
+        return <p className="calibration-line"><strong>{t("Ваша уверенность")}:</strong> {evaluation.reasoning.confidence}% · {t("оценка")}: {finalScore(evaluation)}/100{gap>GAP_THRESHOLD?` — ${t("уверенность выше, чем подтверждает разбор")}`:gap<-GAP_THRESHOLD?` — ${t("вы недооценили свой разбор")}`:` — ${t("уверенность совпала с оценкой")}`}</p>;
+      })()}
       {evaluation.supportingEvidence.length>0&&<div><strong>{t("Выбранные наблюдения")}</strong><ul>{evaluation.supportingEvidence.map((item,index)=><li key={index}>{item}</li>)}</ul></div>}
       {evaluation.reasoning&&<div><p><strong>{t("Альтернативное объяснение")}:</strong> {evaluation.reasoning.alternative||"—"}</p><p><strong>{t("Уточняющий вопрос")}:</strong> {evaluation.reasoning.question||"—"}</p></div>}
       {evaluation.identifiedConcepts.length > 0 && <p><strong>{t("Найдены концепции")}:</strong> {evaluation.identifiedConcepts.map(t).join(", ")}</p>}

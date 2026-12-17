@@ -67,7 +67,8 @@ function PracticeSession({caseItem,studentId}: {caseItem:CaseItem;studentId:stri
   async function submit(event:React.FormEvent) {
     event.preventDefault();setBusy(true);setError("");
     try {
-      const {hypothesis,...reasoning}=draft;
+      const {hypothesis,...rest}=draft;
+      const reasoning={...rest,confidence:rest.confidence??50};
       const result=await api.submitAnswer(caseItem.id,hypothesis,studentId,reasoning,assessmentMode);
       setAnswer(result);
       setMaterial(await api.getLearning(caseItem.id,studentId));
@@ -129,6 +130,7 @@ function PracticeSession({caseItem,studentId}: {caseItem:CaseItem;studentId:stri
       <fieldset disabled={busy||!material} onFocus={()=>setCurrentStep(2)} onClick={()=>setCurrentStep(2)}><legend>2. {t("Выберите наблюдения из кейса")}</legend>{material?.observations.map((observation,index)=><label className="observation-choice" key={index}><input type="checkbox" checked={draft.observationIndices.includes(index)} onChange={()=>{setCurrentStep(2);update({observationIndices:draft.observationIndices.includes(index)?draft.observationIndices.filter(i=>i!==index):[...draft.observationIndices,index]});}}/><span>{observation}</span></label>)}</fieldset>
       {renderStepHint(3)}
       <label>3. {t("Ваша рабочая гипотеза")}<textarea required maxLength={10000} value={draft.hypothesis} onFocus={()=>setCurrentStep(3)} onChange={event=>{setCurrentStep(3);update({hypothesis:event.target.value});}} placeholder={t("Объясните, как выбранное наблюдение связано с концепцией.")}/></label>
+      <label className="confidence-field">{t("Насколько вы уверены в гипотезе?")} <strong>{draft.confidence??50}%</strong><input type="range" min={0} max={100} step={10} value={draft.confidence??50} onChange={event=>update({confidence:Number(event.target.value)})}/><small>{t("Сравним с оценкой: так видно, переоцениваете ли вы свои интерпретации.")}</small></label>
       {renderStepHint(4)}
       <label>4. {t("Альтернативное объяснение")}<textarea maxLength={10000} value={draft.alternative} onFocus={()=>setCurrentStep(4)} onChange={event=>{setCurrentStep(4);update({alternative:event.target.value});}} placeholder={t("Что ещё может объяснять поведение?")}/></label>
       {renderStepHint(5)}
