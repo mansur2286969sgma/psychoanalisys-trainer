@@ -30,12 +30,29 @@ use crate::{
 struct AppState {
     pool: SqlitePool,
     provider: Arc<dyn AiProvider>,
+    limiter: Arc<crate::rate_limit::RateLimiter>,
+}
+
+/// Защита ключа ИИ от перерасхода: не больше `limit` запросов за 10 минут на пользователя.
+fn ai_budget(state: &AppState, headers: &HeaderMap, action: &str, limit: usize) -> Result<(), AppError> {
+    let key = format!("{action}:{}", student_id(headers));
+    if state
+        .limiter
+        .allow(&key, limit, std::time::Duration::from_secs(600))
+    {
+        Ok(())
+    } else {
+        Err(AppError::TooManyRequests(
+            "Слишком много запросов к ИИ. Подождите несколько минут.".into(),
+        ))
+    }
 }
 
 pub fn router(pool: SqlitePool, provider: Arc<dyn AiProvider>, service_token: String) -> Router {
     let state = AppState {
         pool: pool.clone(),
         provider,
+        limiter: Arc::default(),
     };
     Router::new()
         .route("/api/health", get(health))
@@ -405,6 +422,7 @@ async fn generate_input(
     headers: &HeaderMap,
     request: CaseDraftRequest,
 ) -> Result<CaseInput, AppError> {
+    ai_budget(state, headers, "generate", 6)?;
     if request.topic.trim().is_empty() || request.topic.chars().count() > 300 {
         return Err(AppError::BadRequest(
             "Укажите тему длиной до 300 символов".into(),
@@ -522,6 +540,7 @@ async fn submit_answer(
     Json(request): Json<AnswerRequest>,
 ) -> Result<Json<AnswerView>, AppError> {
     require_role(&headers, "student")?;
+    ai_budget(&state, &headers, "answer", 20)?;
     if request.hypothesis.trim().is_empty() {
         return Err(AppError::BadRequest(
             "Гипотеза не должна быть пустой".into(),
@@ -709,6 +728,7 @@ async fn patient_chat(
     if !can_read_case(&state.pool, &row, &headers).await? {
         return Err(AppError::NotFound);
     }
+    ai_budget(&state, &headers, "patient-chat", 40)?;
     let current_student = student_id(&headers);
     let (current_state, session_id) =
         load_or_init_patient_state(&state.pool, &id, &current_student).await?;
@@ -722,8 +742,9 @@ async fn patient_chat(
             items.join("; ")
         }
     };
-    let history = request
-        .history
+    // История берётся из базы, а не из браузера: иначе можно подделать «реплики пациента».
+    let stored = load_patient_messages(&state.pool, &id, &current_student, Some(session_id)).await?;
+    let history = stored[stored.len().saturating_sub(20)..]
         .iter()
         .map(|turn| format!("{}: {}", turn.role, turn.content.trim()))
         .collect::<Vec<_>>()
@@ -746,8 +767,9 @@ async fn patient_chat(
     let (mut reply, detected_qtype) = patient_reply(state.provider.as_ref(), &prompt, language(&headers))
         .await
         .map_err(AppError::Internal)?;
-    let lower_reply = reply.to_lowercase();
-    if lower_reply.contains(&row.hidden_conflict.to_lowercase()) {
+    let mut guarded: Vec<&str> = vec![row.hidden_conflict.as_str()];
+    guarded.extend(secrets[open..].iter().map(String::as_str));
+    if crate::patient_state::leaks(&reply, &guarded) {
         reply = match language(&headers) {
             "en" => {
                 "I am not sure how to explain that yet. I mostly notice tension and anxiety.".into()
@@ -1861,6 +1883,36 @@ mod tests {
         assert!(activity["students"].as_array().unwrap().iter().any(|s| s["email"] == "admin@gmail.com" && s["name"] == "Админ"));
         assert_eq!(activity["patientChats"].as_array().unwrap().len(), 2);
         assert_eq!(activity["answers"].as_array().unwrap().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn ai_requests_are_rate_limited_per_student() {
+        let app = test_app().await;
+        let payload = serde_json::to_vec(&sample_case()).unwrap();
+        let response = app
+            .clone()
+            .oneshot(build_request("POST", "/api/cases", "teacher", Body::from(payload)))
+            .await
+            .unwrap();
+        let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let case: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        let id = case["id"].as_str().unwrap();
+        app.clone()
+            .oneshot(build_request("PUT", &format!("/api/cases/{id}"), "teacher", Body::from("{\"isPublished\":true}")))
+            .await
+            .unwrap();
+        let answer = || {
+            build_request(
+                "POST",
+                &format!("/api/cases/{id}/answers"),
+                "student",
+                Body::from(serde_json::json!({"hypothesis": "Я замечаю избегание темы"}).to_string()),
+            )
+        };
+        for _ in 0..20 {
+            assert_eq!(app.clone().oneshot(answer()).await.unwrap().status(), StatusCode::OK);
+        }
+        assert_eq!(app.oneshot(answer()).await.unwrap().status(), StatusCode::TOO_MANY_REQUESTS);
     }
 
     #[tokio::test]

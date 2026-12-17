@@ -64,6 +64,25 @@ pub fn apply_question_effect(
     }
 }
 
+/// Проверка ответа пациента на утечку: скрытый конфликт, ещё закрытые детали или служебные поля промпта.
+pub fn leaks(reply: &str, guarded: &[&str]) -> bool {
+    const MARKERS: &[&str] = &[
+        "скрытый конфликт",
+        "пока не раскрывай",
+        "правила поведения",
+        "hidden conflict",
+        "system prompt",
+        "trust=",
+        "resistance=",
+    ];
+    let lower = reply.to_lowercase();
+    MARKERS.iter().any(|m| lower.contains(m))
+        || guarded
+            .iter()
+            .map(|g| g.trim().to_lowercase())
+            .any(|g| g.chars().count() >= 12 && lower.contains(&g))
+}
+
 /// Лестница раскрытия: сколько скрытых деталей пациент готов рассказать при таком состоянии.
 pub fn revealable_count(state: PatientStateValues, total: usize) -> usize {
     match (state.trust, state.resistance) {
@@ -415,5 +434,15 @@ mod tests {
         assert_eq!(revealable_count(s(4, 4), 3), 0);
         assert_eq!(revealable_count(s(4, 2), 3), 3);
         assert_eq!(revealable_count(s(4, 0), 0), 0);
+    }
+
+    #[test]
+    fn detects_leaks_of_secrets_and_prompt() {
+        let guarded = ["Злость на отца за переезд", "коротко"];
+        assert!(leaks("Ну, злость на отца за переезд, наверное.", &guarded));
+        assert!(leaks("Мой скрытый конфликт — это...", &guarded));
+        assert!(leaks("Okay: trust=4, resistance=0", &guarded));
+        assert!(!leaks("Отвечу коротко: мне тревожно.", &guarded), "short fragments are ignored");
+        assert!(!leaks("Мне трудно говорить об отце.", &guarded));
     }
 }
