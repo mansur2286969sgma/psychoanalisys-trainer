@@ -35,11 +35,16 @@ struct AppState {
 
 /// Защита ключа ИИ от перерасхода: не больше `limit` запросов за 10 минут на пользователя.
 fn ai_budget(state: &AppState, headers: &HeaderMap, action: &str, limit: usize) -> Result<(), AppError> {
+    let window = std::time::Duration::from_secs(600);
     let key = format!("{action}:{}", student_id(headers));
-    if state
-        .limiter
-        .allow(&key, limit, std::time::Duration::from_secs(600))
-    {
+    // Демо-аккаунты создаются на каждый вход, поэтому у них ещё и общий бюджет на всех.
+    let is_demo = headers
+        .get("x-student-email")
+        .and_then(|v| v.to_str().ok())
+        .map(decode_percent_header)
+        .is_some_and(|email| email.ends_with("@demo.local"));
+    let demo_ok = !is_demo || state.limiter.allow(&format!("demo:{action}"), limit * 5, window);
+    if demo_ok && state.limiter.allow(&key, limit, window) {
         Ok(())
     } else {
         Err(AppError::TooManyRequests(
