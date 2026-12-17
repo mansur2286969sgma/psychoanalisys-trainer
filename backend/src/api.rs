@@ -918,7 +918,7 @@ async fn load_patient_messages(
         .fetch_all(pool)
         .await?,
     };
-    Ok(rows
+    let mut messages: Vec<PatientMessageView> = rows
         .into_iter()
         .map(
             |(id, role, content, question_type, session_id, created_at)| PatientMessageView {
@@ -928,9 +928,29 @@ async fn load_patient_messages(
                 question_type,
                 session_id,
                 created_at,
+                trust: None,
+                resistance: None,
             },
         )
-        .collect())
+        .collect();
+    // Каждая сессия начинается с исходного состояния; восстанавливаем его по типам вопросов.
+    let mut state = crate::patient_state::PatientStateValues::default();
+    let mut session = None;
+    for message in messages.iter_mut().filter(|m| m.role == "student") {
+        if session != Some(message.session_id) {
+            session = Some(message.session_id);
+            state = crate::patient_state::PatientStateValues::default();
+        }
+        let qtype = message
+            .question_type
+            .as_deref()
+            .and_then(crate::patient_state::QuestionType::from_str_opt)
+            .unwrap_or(crate::patient_state::QuestionType::Closed);
+        state = crate::patient_state::apply_question_effect(state, qtype);
+        message.trust = Some(state.trust);
+        message.resistance = Some(state.resistance);
+    }
+    Ok(messages)
 }
 
 async fn patient_chat_history(
@@ -1770,6 +1790,8 @@ mod tests {
         assert_eq!(messages[0]["sessionId"], 1);
         assert_eq!(messages[1]["role"], "patient");
         assert_eq!(history_payload["stateLabel"], "настороже");
+        assert_eq!(messages[0]["trust"], 2);
+        assert!(messages[1].get("trust").is_none());
         assert_eq!(history_payload["trajectory"], serde_json::json!([{"questionType":"empathic","trust":2,"resistance":2}]));
 
         let exam_reset_res = app

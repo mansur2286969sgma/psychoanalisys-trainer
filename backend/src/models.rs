@@ -210,6 +210,11 @@ pub struct PatientMessageView {
     pub question_type: Option<String>,
     pub session_id: i64,
     pub created_at: String,
+    /// Состояние пациента после этого вопроса студента (для разбора сессии).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trust: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resistance: Option<i32>,
 }
 
 #[derive(Clone, Debug, Serialize, FromRow)]
