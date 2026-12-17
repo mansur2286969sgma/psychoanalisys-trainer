@@ -132,8 +132,8 @@ fn strip_think_and_fences(raw: &str) -> String {
 
 pub fn parse_patient_llm_response(raw: &str) -> (String, QuestionType) {
     let cleaned = strip_think_and_fences(raw);
-    if let Ok(payload) = serde_json::from_str::<RawPatientLlmPayload>(&cleaned) {
-        if let Some(reply) = payload
+    if let Ok(payload) = serde_json::from_str::<RawPatientLlmPayload>(&cleaned)
+        && let Some(reply) = payload
             .reply
             .map(|s| s.trim().to_owned())
             .filter(|s| !s.is_empty())
@@ -145,7 +145,6 @@ pub fn parse_patient_llm_response(raw: &str) -> (String, QuestionType) {
                 .unwrap_or(QuestionType::Closed);
             return (reply, qtype);
         }
-    }
     let fallback = if cleaned.is_empty() {
         raw.trim().to_owned()
     } else {

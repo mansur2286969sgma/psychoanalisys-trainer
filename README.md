@@ -1,6 +1,55 @@
 
 # Psychoanalysis Trainer
 
+**A web simulator where psychology students interview an AI-driven virtual patient and build an evidence-based Freudian case analysis.**
+
+`v0.3.0-alpha` · Rust (Axum) + Next.js · English / Russian / Kazakh · [Changelog](CHANGELOG.md)
+
+## Why
+
+Psychology students analyse only a few cases per semester, and early interpretations are often shaped by confirmation bias: the novice notices only what fits a first impression. The trainer turns interpretation into a testable skill. Following Popper's critique of psychoanalysis, every hypothesis must be anchored in quotations, compared with an alternative explanation and paired with a question that could tell them apart. The AI plays the patient and asks Socratic questions; it never hands out ready-made interpretations.
+
+## Features
+
+- **Virtual patient with a state.** Trust and resistance change with the student's questions: open and empathic questions build trust, leading or rude ones raise resistance.
+- **Disclosure ladder.** Hidden details of the patient's story are shared only after the student earns enough trust.
+- **Session review.** After the interview, a chart shows how trust and resistance changed after each question and points out the questions that shut the patient down.
+- **Five-step analysis.** Concepts → quotations → hypothesis → alternative explanation → distinguishing question.
+- **Quote verification.** Quotations in the hypothesis are checked against the case text and the patient's actual words; invented quotes lose points.
+- **Confidence calibration.** Students rate their confidence in each hypothesis; the history page shows whether they are systematically over- or under-confident.
+- **Socratic hints.** One guiding question per step, never an answer. Disabled in exam mode.
+- **AI case generator** with teacher review before publishing, plus a rule-based expert system (8 rules) that works without any AI.
+- **Teacher tools.** Case editor, review of student answers with a final score, activity log.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  B[Browser] --> N[Next.js<br/>UI, auth, roles]
+  N -->|service token| R[Rust / Axum API]
+  R --> S[(SQLite)]
+  R --> L{LLM provider}
+  L --> G[Gemini API]
+  L --> Q[Local Qwen3 8B<br/>via Ollama]
+  L --> T[Offline templates]
+```
+
+The browser never talks to the Rust API directly: Next.js checks the session and role, then forwards requests with a server-side token. The LLM layer is behind one trait, so the model is a configuration choice. Without an API key the app still runs on templates and structural scoring.
+
+## Run locally
+
+Requirements: Node.js 22+, Rust (stable). Start the backend with `backend/run.ps1`, then `npm ci && npm run dev` in `frontend`. Full setup, environment variables and the API reference are in the Russian documentation below.
+
+Tests: `cargo test` in `backend`; `npm test`, `npm run lint`, `npx tsc --noEmit` in `frontend`.
+
+## Disclaimer
+
+An educational tool. All patients are fictional; the app does not diagnose real people, and Freud's theory is used as a historical framework for training interpretation, not as clinical guidance.
+
+---
+
+# Документация (RU)
+
 ## Локальная модель: кейсы на трёх языках и сайт
 
 Готовая Qwen3 8B работает на NVIDIA GPU через Docker. Студент генерирует личный кейс
