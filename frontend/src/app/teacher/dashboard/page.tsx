@@ -3,6 +3,7 @@ import { useLocale } from "@/lib/locale";
 import Feedback from "@/components/Feedback";
 import ReviewEditor from "@/components/ReviewEditor";
 import { AnalyticsPanel } from "@/components/AnalyticsPanel";
+import { SessionReview } from "@/components/SessionReview";
 
 import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
@@ -256,6 +257,7 @@ export default function TeacherDashboard() {
                         ))}
                       </div>
                     )}
+                    <LastSessionReview messages={patientChats[answer.id]} />
                     <div className="hint-log-list">
                       <p><strong>{t("Подсказки студенту")}:</strong></p>
                       {(answerHints[answer.id] ?? []).length === 0 ? (
@@ -347,4 +349,14 @@ export default function TeacherDashboard() {
       </> : <div className="empty-state"><h2>{t("Вход администратора")}</h2><p>{t("Панель управления доступна только администратору.")}</p></div>}
     </div>
   );
+}
+
+/** Разбор последней сессии студента: тот же график, что видит сам студент. */
+function LastSessionReview({ messages }: { messages: PatientMessage[] }) {
+  const last = messages.at(-1)?.sessionId;
+  const asked = messages.filter(m => m.sessionId === last && m.role === "student" && m.trust !== undefined);
+  return <SessionReview
+    points={asked.map(m => ({ questionType: m.questionType ?? "closed", trust: m.trust ?? 0, resistance: m.resistance ?? 0 }))}
+    questions={asked.map(m => m.content)}
+  />;
 }

@@ -67,7 +67,7 @@ export type Answer = {
 export type Reasoning = { conceptIds: string[]; observationIndices: number[]; alternative: string; question: string; confidence?: number; dialogueQuotes?: string[] };
 export type ChatTurn = { role: "student" | "patient"; content: string };
 export type PatientMood = "замкнут" | "настороже" | "открыт";
-export type PatientMessage = ChatTurn & { id: string; questionType?: string; sessionId: number; createdAt: string };
+export type PatientMessage = ChatTurn & { id: string; questionType?: string; sessionId: number; createdAt: string; trust?: number; resistance?: number };
 export type Analytics = {
   answers: number;
   students: number;
