@@ -36,7 +36,7 @@ export async function backendProxy(request:Request,path:string[]) {
   if(request.headers.get("content-type"))headers.set("Content-Type",request.headers.get("content-type")!);
   const root=(process.env.BACKEND_API_URL??"http://127.0.0.1:8081/api").replace(/\/$/,"");
   try{
-    const isSlowAi=request.method==="POST"&&path[0]==="cases"&&(["practice","generate"].includes(path[1])||["patient-chat","answers","hint"].includes(path[2]));
+    const isSlowAi=(request.method==="POST"&&path[0]==="cases"&&(["practice","generate"].includes(path[1])||["patient-chat","answers","hint"].includes(path[2])))||path[3]==="supervision";
     const result=await fetch(`${root}/${path.map(encodeURIComponent).join("/")}${new URL(request.url).search}`,{method:request.method,headers,cache:"no-store",body:["GET","HEAD"].includes(request.method)?undefined:await request.text(),signal:AbortSignal.timeout(isSlowAi?330000:30000)});
     return new Response(result.body,{status:result.status,headers:{"Content-Type":result.headers.get("content-type")??"application/json","Cache-Control":"no-store"}});
   }catch{return Response.json({error:"Backend недоступен. Запустите Rust API."},{status:502});}

@@ -182,6 +182,7 @@ export const api = {
     method: "POST", body: JSON.stringify({ assessmentMode }),
   }),
   getAnalytics: () => request<Analytics>("/analytics", "teacher"),
+  getSupervision: (caseId: string) => request<{ note: string }>(`/cases/${caseId}/patient-chat/supervision`, "student"),
   getAnswerPatientChat: (answerId: string) => request<PatientMessage[]>(`/answers/${answerId}/patient-chat`, "teacher"),
   requestHint: (caseId: string, step: number, draft: HintDraft, assessmentMode: "learning" | "exam" = "learning") => request<{ question: string }>(`/cases/${caseId}/hint`, "student", {
     method: "POST", body: JSON.stringify({ step, draft, assessmentMode }),

@@ -155,6 +155,7 @@ function PatientChat({caseId,storageKey,assessmentMode,marked,onToggleQuote}:{ca
   const [stateLabel,setStateLabel]=useState<PatientMood>("настороже");
   const [points,setPoints]=useState<TrajectoryPoint[]>([]);
   const [secrets,setSecrets]=useState({revealed:0,total:0});
+  const [note,setNote]=useState("");
   const [message,setMessage]=useState("");
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
@@ -191,6 +192,12 @@ function PatientChat({caseId,storageKey,assessmentMode,marked,onToggleQuote}:{ca
     } catch(reason) { setError(reason instanceof Error?reason.message:String(reason)); }
     finally { setBusy(false); }
   }
+  async function askSupervisor() {
+    setBusy(true);setError("");
+    try { setNote((await api.getSupervision(caseId)).note); }
+    catch(reason) { setError(reason instanceof Error?reason.message:String(reason)); }
+    finally { setBusy(false); }
+  }
   async function clearChat() {
     if(busy||assessmentMode==="exam")return;
     setBusy(true);setError("");
@@ -199,6 +206,7 @@ function PatientChat({caseId,storageKey,assessmentMode,marked,onToggleQuote}:{ca
       setStateLabel(res.stateLabel);
       setHistory([]);
       setPoints([]);
+      setNote("");
       setSecrets(prev=>({revealed:0,total:prev.total}));
       try{localStorage.removeItem(storageKey);}catch{}
     } catch(reason) { setError(reason instanceof Error?reason.message:String(reason)); }
@@ -210,6 +218,10 @@ function PatientChat({caseId,storageKey,assessmentMode,marked,onToggleQuote}:{ca
     <p className="inline-notice">{t("Задавайте вопросы по кейсу. Пациент не раскрывает скрытый конфликт напрямую.")}</p>
     {history.length>0&&<div className="chat-transcript" aria-live="polite">{history.map((turn,index)=><p className={`chat-line ${turn.role}`} key={`${turn.role}-${index}`}><strong>{turn.role==="student"?t("Вы"):t("Пациент")}:</strong> {turn.content}{turn.role==="patient"&&<button type="button" className={`quote-toggle${marked.includes(turn.content)?" is-marked":""}`} aria-pressed={marked.includes(turn.content)} onClick={()=>onToggleQuote(turn.content)}>{marked.includes(turn.content)?t("✓ в наблюдениях"):t("+ наблюдение")}</button>}</p>)}</div>}
     {assessmentMode!=="exam"&&<SessionReview points={points} questions={history.filter(turn=>turn.role==="student").map(turn=>turn.content)}/>}
+    {assessmentMode!=="exam"&&points.length>0&&<div className="supervision">
+      <button type="button" className="button-secondary" disabled={busy} onClick={askSupervisor}>{t(note?"Обновить записку супервизора":"Записка супервизора")}</button>
+      {note&&<aside className="learning-hint"><strong>{t("Супервизор")}:</strong> {note}</aside>}
+    </div>}
     {error&&<p role="alert" className="error-panel">{t(error)}</p>}
     <form onSubmit={ask} className="chat-form"><input value={message} maxLength={2000} onChange={event=>setMessage(event.target.value)} placeholder={t("Например: Что вы чувствуете в этот момент?")} aria-label={t("Вопрос пациенту")}/><button className="button-primary" type="submit" disabled={busy||!message.trim()}>{t(busy?"Пациент думает…":"Задать вопрос")}</button></form>
   </section>;

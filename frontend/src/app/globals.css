@@ -62,6 +62,7 @@
 .onboarding { margin-bottom: 20px; padding: 14px 16px; border: 1px solid #c3decb; border-radius: 6px; background: #f3f9f5; }
 .onboarding ol { margin: 8px 0 12px; padding-left: 20px; display: grid; gap: 6px; }
 .onboarding li span { display: block; color: #555; font-size: 14px; }
+.supervision { display: grid; gap: 8px; justify-items: start; margin-top: 8px; }
 .session-review { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: white; }
 .session-review summary { cursor: pointer; font-weight: 600; }
 .session-review svg { width: 100%; max-width: 480px; height: auto; display: block; margin: 8px 0 4px; }
