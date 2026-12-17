@@ -3,7 +3,7 @@
 
 **A web simulator where psychology students interview an AI-driven virtual patient and build an evidence-based Freudian case analysis.**
 
-`v0.3.0-alpha` · Rust (Axum) + Next.js · English / Russian / Kazakh · [Changelog](CHANGELOG.md)
+`v0.5.0-alpha` · Rust (Axum) + Next.js · English / Russian / Kazakh · [Changelog](CHANGELOG.md)
 
 ## Why
 
@@ -14,12 +14,16 @@ Psychology students analyse only a few cases per semester, and early interpretat
 - **Virtual patient with a state.** Trust and resistance change with the student's questions: open and empathic questions build trust, leading or rude ones raise resistance.
 - **Disclosure ladder.** Hidden details of the patient's story are shared only after the student earns enough trust.
 - **Session review.** After the interview, a chart shows how trust and resistance changed after each question and points out the questions that shut the patient down.
-- **Five-step analysis.** Concepts → quotations → hypothesis → alternative explanation → distinguishing question.
+- **Five-step analysis.** Concepts → quotations → hypothesis → alternative explanation → distinguishing question. Quotations can come from the case text or be marked directly in the dialogue with the patient.
 - **Quote verification.** Quotations in the hypothesis are checked against the case text and the patient's actual words; invented quotes lose points.
-- **Confidence calibration.** Students rate their confidence in each hypothesis; the history page shows whether they are systematically over- or under-confident.
+- **Confidence calibration.** Students rate their confidence in each hypothesis; the history page shows a progress chart and whether they are systematically over- or under-confident.
+- **What Freud wrote.** Feedback links each concept to a matching passage from 16 of Freud's works (public-domain English translations).
 - **Socratic hints.** One guiding question per step, never an answer. Disabled in exam mode.
 - **AI case generator** with teacher review before publishing, plus a rule-based expert system (8 rules) that works without any AI.
-- **Teacher tools.** Case editor, review of student answers with a final score, activity log.
+- **Teacher tools.** Case editor, review of student answers with a final score, the student's session chart, activity log.
+- **Group analytics.** How closely AI scores match the teacher's final scores, how well-calibrated the group is, and which kinds of questions students ask the patient.
+- **Safety.** The model sees dialogue history from the database, not from the browser; replies are checked for leaks of hidden details; AI calls are rate-limited per user.
+- **Demo mode.** With `DEMO_ENABLED=true`, visitors can try the trainer as a student without signing up.
 
 ## Architecture
 
