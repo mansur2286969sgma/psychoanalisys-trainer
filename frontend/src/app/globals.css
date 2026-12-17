@@ -31,6 +31,16 @@
 .confidence-field small { color: #6b6b6b; }
 .calibration-panel { margin-bottom: 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 6px; background: white; }
 .calibration-panel p { margin: 4px 0; }
+.analytics-panel { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 12px 0 20px; }
+.analytics-panel article { padding: 12px 14px; border: 1px solid var(--line); border-radius: 6px; background: white; }
+.analytics-panel p { margin: 4px 0; }
+.analytics-panel small { color: #6b6b6b; }
+.analytics-number { font-size: 28px; font-weight: 600; color: var(--forest); }
+.analytics-bars { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
+.analytics-bars li { display: grid; grid-template-columns: 96px 1fr 40px; align-items: center; gap: 8px; font-size: 13px; }
+.analytics-bars .bar { height: 8px; border-radius: 4px; background: #8a8a8a; min-width: 2px; }
+.analytics-bars .bar.q-open, .analytics-bars .bar.q-empathic { background: var(--forest); }
+.analytics-bars .bar.q-leading, .analytics-bars .bar.q-rude { background: #b4543f; }
 .session-review { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: white; }
 .session-review summary { cursor: pointer; font-weight: 600; }
 .session-review svg { width: 100%; max-width: 480px; height: auto; display: block; margin: 8px 0 4px; }

@@ -4,7 +4,7 @@ import {resolveViewRole} from "./viewRole";
 export async function backendProxy(request:Request,path:string[]) {
   const session=await requireAuth();
   if(!session)return Response.json({error:"Войдите в аккаунт"},{status:401});
-  if(!["health","concepts","cases","answers","progress","admin"].includes(path[0])||path.some(segment=>segment==="."||segment===".."||segment.includes("/")||segment.includes("\\"))){
+  if(!["health","concepts","cases","answers","progress","admin","analytics"].includes(path[0])||path.some(segment=>segment==="."||segment===".."||segment.includes("/")||segment.includes("\\"))){
     return Response.json({error:"Маршрут не найден"},{status:404});
   }
   const origin=request.headers.get("origin");

@@ -2,6 +2,7 @@
 import { useLocale } from "@/lib/locale";
 import Feedback from "@/components/Feedback";
 import ReviewEditor from "@/components/ReviewEditor";
+import { AnalyticsPanel } from "@/components/AnalyticsPanel";
 
 import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
@@ -170,6 +171,8 @@ export default function TeacherDashboard() {
         <div><p className="eyebrow">{t("ПРЕПОДАВАТЕЛЬСКАЯ")}</p><h1>{t("Кейсы и ответы")}</h1></div>
         <Link href="/teacher/cases/new" className="button-primary">{t("Новый кейс")}</Link>
       </div>
+
+      <AnalyticsPanel />
 
       <div className="case-filters">
         <select aria-label={t("Статус публикации")} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as "all" | "published" | "draft")}>

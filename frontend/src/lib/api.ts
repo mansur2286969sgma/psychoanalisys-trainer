@@ -68,6 +68,14 @@ export type Reasoning = { conceptIds: string[]; observationIndices: number[]; al
 export type ChatTurn = { role: "student" | "patient"; content: string };
 export type PatientMood = "замкнут" | "настороже" | "открыт";
 export type PatientMessage = ChatTurn & { id: string; questionType?: string; sessionId: number; createdAt: string };
+export type Analytics = {
+  answers: number;
+  students: number;
+  agreement: { reviewed: number; meanAbsDiff: number; within10Pct: number };
+  calibrationGap: number | null;
+  calibratedAnswers: number;
+  questionTypes: [string, number][];
+};
 export type TrajectoryPoint = { questionType: string; trust: number; resistance: number };
 export type PatientChatHistory = { messages: PatientMessage[]; stateLabel: PatientMood; trajectory: TrajectoryPoint[]; revealed: number; hiddenTotal: number };
 export type AdminActivity = {
@@ -173,6 +181,7 @@ export const api = {
   resetPatientChat: (caseId: string, assessmentMode: "learning" | "exam" = "learning") => request<{ stateLabel: PatientMood; sessionId: number }>(`/cases/${caseId}/patient-chat/reset`, "student", {
     method: "POST", body: JSON.stringify({ assessmentMode }),
   }),
+  getAnalytics: () => request<Analytics>("/analytics", "teacher"),
   getAnswerPatientChat: (answerId: string) => request<PatientMessage[]>(`/answers/${answerId}/patient-chat`, "teacher"),
   requestHint: (caseId: string, step: number, draft: HintDraft, assessmentMode: "learning" | "exam" = "learning") => request<{ question: string }>(`/cases/${caseId}/hint`, "student", {
     method: "POST", body: JSON.stringify({ step, draft, assessmentMode }),

@@ -69,6 +69,7 @@ pub fn router(pool: SqlitePool, provider: Arc<dyn AiProvider>, service_token: St
         .route("/api/cases/{id}/learning", get(learning_material))
         .route("/api/answers/{id}/review", put(review_answer))
         .route("/api/admin/activity", get(admin_activity))
+        .route("/api/analytics", get(teacher_analytics))
         .with_state(state)
         .layer(middleware::from_fn_with_state(
             pool,
@@ -1113,6 +1114,33 @@ async fn answer_hints(
             })
             .collect(),
     ))
+}
+
+async fn teacher_analytics(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<crate::analytics::Analytics>, AppError> {
+    require_role(&headers, "teacher")?;
+    let rows: Vec<String> = sqlx::query_scalar("SELECT evaluation FROM answers")
+        .fetch_all(&state.pool)
+        .await?;
+    let evaluations: Vec<Evaluation> = rows
+        .iter()
+        .filter_map(|raw| serde_json::from_str(raw).ok())
+        .collect();
+    let students: i64 = sqlx::query_scalar("SELECT COUNT(DISTINCT student_id) FROM answers")
+        .fetch_one(&state.pool)
+        .await?;
+    let question_types = sqlx::query_as::<_, (String, i64)>(
+        "SELECT question_type, COUNT(*) FROM patient_messages WHERE role='student' AND question_type IS NOT NULL GROUP BY question_type ORDER BY COUNT(*) DESC",
+    )
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(crate::analytics::summarize(
+        &evaluations,
+        students as usize,
+        question_types,
+    )))
 }
 
 async fn admin_activity(
