@@ -130,6 +130,19 @@ pub async fn evaluate_answer(
     parse_with_retry(provider, &system_prompt, user_prompt, false).await
 }
 
+/// Записка супервизора по интервью; без ИИ используется шаблон из `patient_state`.
+pub async fn supervision_note(
+    provider: &dyn AiProvider,
+    user_prompt: &str,
+    lang: &str,
+) -> anyhow::Result<String> {
+    let system_prompt = with_language(include_str!("../../prompts/supervisor.md"), lang);
+    let raw = provider.complete(&system_prompt, user_prompt).await?;
+    let text = raw.rsplit("</think>").next().unwrap_or(&raw).trim();
+    anyhow::ensure!(!text.is_empty(), "ИИ не вернул записку супервизора");
+    Ok(text.to_owned())
+}
+
 pub async fn patient_reply(
     provider: &dyn AiProvider,
     user_prompt: &str,

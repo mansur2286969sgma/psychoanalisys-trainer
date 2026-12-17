@@ -83,6 +83,48 @@ pub fn leaks(reply: &str, guarded: &[&str]) -> bool {
             .any(|g| g.chars().count() >= 12 && lower.contains(&g))
 }
 
+/// Шаблонная записка супервизора без ИИ: по типам вопросов и итоговому доверию.
+/// `asked` — пары (тип вопроса, текст вопроса) в порядке беседы.
+pub fn supervision_fallback(asked: &[(QuestionType, &str)], final_trust: i32, lang: &str) -> String {
+    let helpful = asked
+        .iter()
+        .filter(|(q, _)| matches!(q, QuestionType::Open | QuestionType::Empathic))
+        .count();
+    let risky = asked
+        .iter()
+        .find(|(q, _)| matches!(q, QuestionType::Leading | QuestionType::Rude));
+    let short = |text: &str| text.chars().take(80).collect::<String>();
+    let (first, pressure, calm, open, closed) = match lang {
+        "en" => (
+            format!("Open and empathic questions: {helpful} of {}.", asked.len()),
+            "Resistance grew after «{q}». Try asking it openly: «What do you feel when…?»",
+            "You never pressured the patient, which is a good basis for trust.",
+            "The patient is ready to speak more openly: ask about what they still avoid.",
+            "Trust is still low: start with questions about feelings rather than facts.",
+        ),
+        "kk" => (
+            format!("Ашық және эмпатиялық сұрақтар: {}-ден {helpful}.", asked.len()),
+            "«{q}» сұрағынан кейін қарсылық күшейді. Оны ашық түрде қойып көріңіз: «...кезде не сезінесіз?»",
+            "Сіз пациентке қысым жасамадыңыз, бұл сенімге жақсы негіз.",
+            "Пациент ашығырақ сөйлеуге дайын: ол әлі айналып өтетін нәрсе туралы сұраңыз.",
+            "Сенім әлі төмен: фактілерден емес, сезімдер туралы сұрақтардан бастаңыз.",
+        ),
+        _ => (
+            format!("Открытых и эмпатичных вопросов: {helpful} из {}.", asked.len()),
+            "Сопротивление выросло после вопроса «{q}». Попробуйте задать его открыто: «Что вы чувствуете, когда…?»",
+            "Вы ни разу не надавили на пациента — хорошая основа для доверия.",
+            "Пациент готов говорить откровеннее: спросите о том, что он пока обходит.",
+            "Доверие пока низкое: начните с вопросов о чувствах, а не о фактах.",
+        ),
+    };
+    let middle = match risky {
+        Some((_, text)) => pressure.replace("{q}", &short(text)),
+        None => calm.to_owned(),
+    };
+    let last = if final_trust >= 3 { open } else { closed };
+    format!("{first} {middle} {last}")
+}
+
 /// Лестница раскрытия: сколько скрытых деталей пациент готов рассказать при таком состоянии.
 pub fn revealable_count(state: PatientStateValues, total: usize) -> usize {
     match (state.trust, state.resistance) {
@@ -444,5 +486,19 @@ mod tests {
         assert!(leaks("Okay: trust=4, resistance=0", &guarded));
         assert!(!leaks("Отвечу коротко: мне тревожно.", &guarded), "short fragments are ignored");
         assert!(!leaks("Мне трудно говорить об отце.", &guarded));
+    }
+
+    #[test]
+    fn supervision_fallback_points_to_the_pressuring_question() {
+        let asked = [
+            (QuestionType::Empathic, "Как вы себя чувствуете?"),
+            (QuestionType::Leading, "Вы ведь злитесь на отца?"),
+        ];
+        let note = supervision_fallback(&asked, 2, "ru");
+        assert!(note.starts_with("Открытых и эмпатичных вопросов: 1 из 2."));
+        assert!(note.contains("«Вы ведь злитесь на отца?»"));
+        assert!(note.ends_with("а не о фактах."));
+        let calm = supervision_fallback(&asked[..1], 3, "en");
+        assert!(calm.contains("never pressured") && calm.contains("more openly"));
     }
 }
