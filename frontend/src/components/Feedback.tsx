@@ -2,6 +2,7 @@
 import type { Evaluation } from "@/lib/api";
 import { useLocale } from "@/lib/locale";
 import { finalScore, GAP_THRESHOLD } from "@/lib/calibration";
+import { FreudSources } from "./FreudSources";
 export default function Feedback({ evaluation }: { evaluation: Evaluation }) {
   const { t } = useLocale();
   return <section className="feedback-panel" aria-live="polite">
@@ -17,6 +18,7 @@ export default function Feedback({ evaluation }: { evaluation: Evaluation }) {
       {evaluation.reasoning&&<div><p><strong>{t("Альтернативное объяснение")}:</strong> {evaluation.reasoning.alternative||"—"}</p><p><strong>{t("Уточняющий вопрос")}:</strong> {evaluation.reasoning.question||"—"}</p></div>}
       {evaluation.identifiedConcepts.length > 0 && <p><strong>{t("Найдены концепции")}:</strong> {evaluation.identifiedConcepts.map(t).join(", ")}</p>}
       {evaluation.missedConcepts.length > 0 && <p><strong>{t("Не упомянуты концепции")}:</strong> {evaluation.missedConcepts.map(t).join(", ")}</p>}
+      <FreudSources concepts={[...evaluation.identifiedConcepts, ...evaluation.missedConcepts]} />
       <p className="next-question"><strong>{t("Следующий вопрос")}</strong> {evaluation.nextQuestion}</p>
       {evaluation.teacherReview&&<aside className="teacher-review"><strong>{t("Комментарий преподавателя")}</strong><p>{evaluation.teacherReview.comment}</p>{evaluation.teacherReview.score!==null&&<p>{t("Итоговая оценка")}: {evaluation.teacherReview.score}/100</p>}</aside>}
     </div>

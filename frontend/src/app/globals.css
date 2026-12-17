@@ -46,6 +46,11 @@
 .dialogue-quotes-title { margin: 10px 0 4px; font-size: 14px; }
 .observation-choice.is-dialogue span { font-style: italic; }
 .demo-button { width: 100%; margin-top: 10px; }
+.freud-sources { margin: 10px 0; }
+.freud-sources summary { cursor: pointer; font-weight: 600; }
+.freud-sources blockquote { margin: 8px 0; padding: 8px 12px; border-left: 3px solid var(--forest); background: white; }
+.freud-sources blockquote p { margin: 4px 0; font-family: Georgia, serif; line-height: 1.5; }
+.freud-sources cite { font-size: 12px; color: #6b6b6b; }
 .session-review { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: white; }
 .session-review summary { cursor: pointer; font-weight: 600; }
 .session-review svg { width: 100%; max-width: 480px; height: auto; display: block; margin: 8px 0 4px; }
