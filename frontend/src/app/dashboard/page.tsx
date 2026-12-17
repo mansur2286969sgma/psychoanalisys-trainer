@@ -3,6 +3,7 @@ import { useLocale } from "@/lib/locale";
 
 import { useActiveRole } from "@/app/providers";
 import StudentProgress from "./StudentProgress";
+import { Onboarding } from "@/components/Onboarding";
 
 export default function DashboardPage() {
   const { t } = useLocale();
@@ -14,6 +15,7 @@ export default function DashboardPage() {
         <h1>{t("Прогресс по концепциям")}</h1>
         <p>{t("Повторяющиеся попытки помогают увидеть, какие объяснения вы замечаете чаще.")}</p>
       </div>
+      {role === "student" && <Onboarding />}
       {role === "student" ? <StudentProgress /> : <p className="inline-notice">{t("Личный прогресс доступен в аккаунте студента.")}</p>}
     </div>
   );
