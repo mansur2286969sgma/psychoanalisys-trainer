@@ -1,2 +1,2 @@
 import SignInForm from "@/components/SignInForm";
-export default function LoginPage(){return <SignInForm/>;}
+export default function LoginPage(){return <SignInForm demo={process.env.DEMO_ENABLED==="true"}/>;}

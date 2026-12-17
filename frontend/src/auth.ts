@@ -39,6 +39,18 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       clientId: process.env.AUTH_GOOGLE_ID,
       clientSecret: process.env.AUTH_GOOGLE_SECRET,
     }),
+    // Демо-вход без регистрации: каждый посетитель получает свой временный аккаунт студента.
+    Credentials({
+      id: "demo",
+      name: "Demo",
+      credentials: {},
+      authorize: async () => {
+        if (process.env.DEMO_ENABLED !== "true") return null;
+        const email = `demo-${crypto.randomUUID().slice(0, 12)}@demo.local`;
+        const user = await prisma.user.create({ data: { email, name: "Demo student", role: "student" } });
+        return { id: user.id, email: user.email, name: user.name ?? undefined, role: "student", authProvider: "credentials" };
+      },
+    }),
     Credentials({
       credentials: { email: {}, password: {}, admin: {} },
       authorize: async (credentials) => {

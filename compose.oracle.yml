@@ -34,6 +34,7 @@ services:
       AUTH_GOOGLE_SECRET: "${AUTH_GOOGLE_SECRET:-}"
       TEACHER_EMAILS: "${TEACHER_EMAILS:-}"
       ADMIN_EMAILS: "${ADMIN_EMAILS:-}"
+      DEMO_ENABLED: "${DEMO_ENABLED:-false}"
       ALLOWED_STUDENT_DOMAIN: "${ALLOWED_STUDENT_DOMAIN:-}"
     volumes:
       - frontend_data:/app/data

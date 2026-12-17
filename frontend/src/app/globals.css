@@ -45,6 +45,7 @@
 .quote-toggle.is-marked { background: #e8f3ec; color: var(--forest); border-color: #c3decb; }
 .dialogue-quotes-title { margin: 10px 0 4px; font-size: 14px; }
 .observation-choice.is-dialogue span { font-style: italic; }
+.demo-button { width: 100%; margin-top: 10px; }
 .session-review { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: white; }
 .session-review summary { cursor: pointer; font-weight: 600; }
 .session-review svg { width: 100%; max-width: 480px; height: auto; display: block; margin: 8px 0 4px; }
