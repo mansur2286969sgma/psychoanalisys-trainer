@@ -51,6 +51,14 @@
 .freud-sources blockquote { margin: 8px 0; padding: 8px 12px; border-left: 3px solid var(--forest); background: white; }
 .freud-sources blockquote p { margin: 4px 0; font-family: Georgia, serif; line-height: 1.5; }
 .freud-sources cite { font-size: 12px; color: #6b6b6b; }
+.progress-chart { margin-bottom: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 6px; background: white; }
+.progress-chart svg { width: 100%; height: auto; display: block; }
+.progress-chart polyline { fill: none; stroke-width: 2; }
+.progress-chart .score { stroke: var(--forest); color: var(--forest); }
+.progress-chart .confidence { stroke: #7a5718; color: #7a5718; stroke-dasharray: 4 3; }
+.progress-chart circle { fill: var(--forest); }
+.progress-chart .grid { stroke: #ececec; }
+.progress-chart text { font-size: 9px; fill: #999; }
 .session-review { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: white; }
 .session-review summary { cursor: pointer; font-weight: 600; }
 .session-review svg { width: 100%; max-width: 480px; height: auto; display: block; margin: 8px 0 4px; }
