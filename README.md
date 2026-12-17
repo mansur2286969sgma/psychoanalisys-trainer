@@ -3,7 +3,9 @@
 
 **A web simulator where psychology students interview an AI-driven virtual patient and build an evidence-based Freudian case analysis.**
 
-`v0.5.0-alpha` · Rust (Axum) + Next.js · English / Russian / Kazakh · [Changelog](CHANGELOG.md)
+[![CI](https://github.com/mansur2286969sgma/psychoanalisys-trainer/actions/workflows/ci.yml/badge.svg)](https://github.com/mansur2286969sgma/psychoanalisys-trainer/actions/workflows/ci.yml)
+
+`v0.6.0-alpha` · Rust (Axum) + Next.js · English / Russian / Kazakh · [Changelog](CHANGELOG.md)
 
 ## Why
 
@@ -13,7 +15,7 @@ Psychology students analyse only a few cases per semester, and early interpretat
 
 - **Virtual patient with a state.** Trust and resistance change with the student's questions: open and empathic questions build trust, leading or rude ones raise resistance.
 - **Disclosure ladder.** Hidden details of the patient's story are shared only after the student earns enough trust.
-- **Session review.** After the interview, a chart shows how trust and resistance changed after each question and points out the questions that shut the patient down.
+- **Session review and supervisor's note.** After the interview, a chart shows how trust and resistance changed after each question, and a short supervisor's note says what helped, which question shut the patient down and what to try next.
 - **Five-step analysis.** Concepts → quotations → hypothesis → alternative explanation → distinguishing question. Quotations can come from the case text or be marked directly in the dialogue with the patient.
 - **Quote verification.** Quotations in the hypothesis are checked against the case text and the patient's actual words; invented quotes lose points.
 - **Confidence calibration.** Students rate their confidence in each hypothesis; the history page shows a progress chart and whether they are systematically over- or under-confident.
@@ -44,7 +46,7 @@ The browser never talks to the Rust API directly: Next.js checks the session and
 
 Requirements: Node.js 22+, Rust (stable). Start the backend with `backend/run.ps1`, then `npm ci && npm run dev` in `frontend`. Full setup, environment variables and the API reference are in the Russian documentation below.
 
-Tests: `cargo test` in `backend`; `npm test`, `npm run lint`, `npx tsc --noEmit` in `frontend`.
+Tests: `cargo test` in `backend`; `npm test`, `npm run lint`, `npx tsc --noEmit` in `frontend`. GitHub Actions runs all of them, plus clippy and a production build, on every push.
 
 ## Disclaimer
 
