@@ -9,7 +9,7 @@ import { rules } from "@/lib/expert";
 import Feedback from "./Feedback";
 
 type Draft = Reasoning & { hypothesis: string };
-const emptyDraft = (): Draft => ({ hypothesis:"",conceptIds:[],observationIndices:[],alternative:"",question:"" });
+const emptyDraft = (): Draft => ({ hypothesis:"",conceptIds:[],observationIndices:[],alternative:"",question:"",dialogueQuotes:[] });
 function readDraft(key: string): Draft {
   if (typeof window === "undefined") return emptyDraft();
   try { const item=JSON.parse(localStorage.getItem(key) ?? "null");
@@ -82,12 +82,17 @@ function PracticeSession({caseItem,studentId}: {caseItem:CaseItem;studentId:stri
   const example=material?.workedExample;
   const lookup:Record<string,string>={dreams:"dreamwork",superego:"conflict",unconscious:"repression",defenses:"resistance",interpretation:"dreamwork","free-association":"dreamwork"};
   const isExam = assessmentMode === "exam";
+  const quotes=draft.dialogueQuotes??[];
+  function toggleQuote(text:string) {
+    setCurrentStep(2);
+    update({dialogueQuotes:quotes.includes(text)?quotes.filter(q=>q!==text):[...quotes,text].slice(-10)});
+  }
   async function askHint(stepOverride?:number) {
     if(isExam||hintBusy)return;
     const targetStep=stepOverride??currentStep;
     setCurrentStep(targetStep);setHintBusy(true);setError("");
     const conceptNames=draft.conceptIds.map(id=>concepts.find(c=>c.id===id)?.name??id);
-    const quoteTexts=draft.observationIndices.map(idx=>material?.observations[idx]).filter((q):q is string=>Boolean(q));
+    const quoteTexts=[...draft.observationIndices.map(idx=>material?.observations[idx]).filter((q):q is string=>Boolean(q)),...quotes];
     try {
       const res=await api.requestHint(caseItem.id,targetStep,{concepts:conceptNames,quotes:quoteTexts,hypothesis:draft.hypothesis,alternative:draft.alternative,question:draft.question},assessmentMode);
       setSocraticHint({step:targetStep,question:res.question});
@@ -116,7 +121,7 @@ function PracticeSession({caseItem,studentId}: {caseItem:CaseItem;studentId:stri
       <label><input type="radio" name="assessment-mode" checked={assessmentMode==="exam"} onChange={()=>{setAssessmentMode("exam");setSocraticHint(null);setStaticFallback(0);}}/><span><strong>{t("Экзаменационный")}</strong> — {t("строгий итоговый балл")}</span></label>
     </fieldset>
     {isExam&&<p className="inline-notice">{t("В экзаменационном режиме подсказки отключены.")}</p>}
-    <PatientChat caseId={caseItem.id} storageKey={chatStorageKey} assessmentMode={assessmentMode} />
+    <PatientChat caseId={caseItem.id} storageKey={chatStorageKey} assessmentMode={assessmentMode} marked={quotes} onToggleQuote={toggleQuote} />
     {!isExam&&staticFallback>=1&&<aside className="learning-hint"><strong>{t("Сначала отделите факт от интерпретации.")}</strong><p>{t("Выберите цитату, предложите гипотезу, назовите альтернативу и вопрос, который поможет их различить.")}</p></aside>}
     {!isExam&&staticFallback>=2&&<aside className="learning-hint"><strong>{t("Связанные концепции")}</strong>{caseItem.concepts.map(concept=>{
       const rule=rules.find(item=>item.id===(lookup[concept.id]??concept.id));
@@ -127,7 +132,9 @@ function PracticeSession({caseItem,studentId}: {caseItem:CaseItem;studentId:stri
       {renderStepHint(1)}
       <fieldset disabled={busy||!material} onFocus={()=>setCurrentStep(1)} onClick={()=>setCurrentStep(1)}><legend>1. {t("Выберите концепции")}</legend><div className="concept-picker">{concepts.map(concept=><label className="concept-choice" key={concept.id}><input type="checkbox" checked={draft.conceptIds.includes(concept.id)} onChange={()=>{setCurrentStep(1);update({conceptIds:draft.conceptIds.includes(concept.id)?draft.conceptIds.filter(id=>id!==concept.id):[...draft.conceptIds,concept.id]});}}/><span>{t(concept.name)}</span></label>)}</div></fieldset>
       {renderStepHint(2)}
-      <fieldset disabled={busy||!material} onFocus={()=>setCurrentStep(2)} onClick={()=>setCurrentStep(2)}><legend>2. {t("Выберите наблюдения из кейса")}</legend>{material?.observations.map((observation,index)=><label className="observation-choice" key={index}><input type="checkbox" checked={draft.observationIndices.includes(index)} onChange={()=>{setCurrentStep(2);update({observationIndices:draft.observationIndices.includes(index)?draft.observationIndices.filter(i=>i!==index):[...draft.observationIndices,index]});}}/><span>{observation}</span></label>)}</fieldset>
+      <fieldset disabled={busy||!material} onFocus={()=>setCurrentStep(2)} onClick={()=>setCurrentStep(2)}><legend>2. {t("Выберите наблюдения из кейса")}</legend>{material?.observations.map((observation,index)=><label className="observation-choice" key={index}><input type="checkbox" checked={draft.observationIndices.includes(index)} onChange={()=>{setCurrentStep(2);update({observationIndices:draft.observationIndices.includes(index)?draft.observationIndices.filter(i=>i!==index):[...draft.observationIndices,index]});}}/><span>{observation}</span></label>)}
+        <p className="dialogue-quotes-title"><strong>{t("Из диалога с пациентом")}</strong> — {t("отмечайте реплики пациента кнопкой «+ наблюдение»")}</p>
+        {quotes.map(quote=><label className="observation-choice is-dialogue" key={quote}><input type="checkbox" checked onChange={()=>toggleQuote(quote)}/><span>{t("Пациент")}: «{quote}»</span></label>)}</fieldset>
       {renderStepHint(3)}
       <label>3. {t("Ваша рабочая гипотеза")}<textarea required maxLength={10000} value={draft.hypothesis} onFocus={()=>setCurrentStep(3)} onChange={event=>{setCurrentStep(3);update({hypothesis:event.target.value});}} placeholder={t("Объясните, как выбранное наблюдение связано с концепцией.")}/></label>
       <label className="confidence-field">{t("Насколько вы уверены в гипотезе?")} <strong>{draft.confidence??50}%</strong><input type="range" min={0} max={100} step={10} value={draft.confidence??50} onChange={event=>update({confidence:Number(event.target.value)})}/><small>{t("Сравним с оценкой: так видно, переоцениваете ли вы свои интерпретации.")}</small></label>
@@ -142,7 +149,7 @@ function PracticeSession({caseItem,studentId}: {caseItem:CaseItem;studentId:stri
   </div>;
 }
 
-function PatientChat({caseId,storageKey,assessmentMode}:{caseId:string;storageKey:string;assessmentMode:"learning"|"exam"}) {
+function PatientChat({caseId,storageKey,assessmentMode,marked,onToggleQuote}:{caseId:string;storageKey:string;assessmentMode:"learning"|"exam";marked:string[];onToggleQuote:(text:string)=>void}) {
   const {t}=useLocale();
   const [history,setHistory]=useState<ChatTurn[]>(()=>readChat(storageKey));
   const [stateLabel,setStateLabel]=useState<PatientMood>("настороже");
@@ -201,7 +208,7 @@ function PatientChat({caseId,storageKey,assessmentMode}:{caseId:string;storageKe
   return <section className="patient-chat">
     <div className="practice-toolbar"><h3>{t("Диалог с виртуальным пациентом")}</h3><div className="practice-toolbar"><span className={`patient-mood ${moodClass}`} title={t("Состояние пациента")}>{t(stateLabel)}</span>{secrets.total>0&&<span className="chat-badge" title={t("Скрытые детали открываются, когда пациент доверяет вам")}>{t("Готов рассказать")}: {secrets.revealed}/{secrets.total}</span>}<span className="chat-badge">{t("Учебная симуляция")}</span>{history.length>0&&assessmentMode!=="exam"&&<button type="button" className="button-secondary" onClick={clearChat} disabled={busy}>{t("Очистить диалог")}</button>}</div></div>
     <p className="inline-notice">{t("Задавайте вопросы по кейсу. Пациент не раскрывает скрытый конфликт напрямую.")}</p>
-    {history.length>0&&<div className="chat-transcript" aria-live="polite">{history.map((turn,index)=><p className={`chat-line ${turn.role}`} key={`${turn.role}-${index}`}><strong>{turn.role==="student"?t("Вы"):t("Пациент")}:</strong> {turn.content}</p>)}</div>}
+    {history.length>0&&<div className="chat-transcript" aria-live="polite">{history.map((turn,index)=><p className={`chat-line ${turn.role}`} key={`${turn.role}-${index}`}><strong>{turn.role==="student"?t("Вы"):t("Пациент")}:</strong> {turn.content}{turn.role==="patient"&&<button type="button" className={`quote-toggle${marked.includes(turn.content)?" is-marked":""}`} aria-pressed={marked.includes(turn.content)} onClick={()=>onToggleQuote(turn.content)}>{marked.includes(turn.content)?t("✓ в наблюдениях"):t("+ наблюдение")}</button>}</p>)}</div>}
     {assessmentMode!=="exam"&&<SessionReview points={points} questions={history.filter(turn=>turn.role==="student").map(turn=>turn.content)}/>}
     {error&&<p role="alert" className="error-panel">{t(error)}</p>}
     <form onSubmit={ask} className="chat-form"><input value={message} maxLength={2000} onChange={event=>setMessage(event.target.value)} placeholder={t("Например: Что вы чувствуете в этот момент?")} aria-label={t("Вопрос пациенту")}/><button className="button-primary" type="submit" disabled={busy||!message.trim()}>{t(busy?"Пациент думает…":"Задать вопрос")}</button></form>
