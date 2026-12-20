@@ -116,6 +116,13 @@ assert.equal(mine.length, 1);
 const analytics = await json(await teacher("/api/backend/analytics"));
 assert.ok(analytics.answers >= 1 && analytics.students >= 1, "teacher analytics counts the answer");
 assert.equal((await student("/api/backend/analytics")).status, 403, "students cannot read analytics");
+const exportResponse = await teacher("/api/backend/analytics/export");
+assert.equal(exportResponse.status, 200);
+assert.match(exportResponse.headers.get("content-type") ?? "", /text\/csv/);
+const csv = await exportResponse.text();
+assert.ok(csv.startsWith("student,case_id,") && csv.includes(caseId), "export has the answer");
+assert.ok(!csv.includes(demo.user.email) && !csv.includes(demo.user.id), "export is anonymized");
+assert.equal((await student("/api/backend/analytics/export")).status, 403, "students cannot export");
 
 // Предложения: принимаются от аккаунтов с почтой, демо получает отказ, преподаватель видит и отмечает.
 const suggestion = { kind: "idea", message: "Добавьте кейс про сновидения и перенос", page: "/cases" };

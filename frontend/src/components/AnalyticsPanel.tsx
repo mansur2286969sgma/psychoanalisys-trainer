@@ -19,6 +19,15 @@ export function AnalyticsPanel() {
     return () => { cancelled = true; };
   }, []);
   if (!data) return null;
+
+  async function download() {
+    const response = await fetch("/api/backend/analytics/export", { headers: { "X-Language": "ru" } });
+    if (!response.ok) return;
+    const url = URL.createObjectURL(await response.blob());
+    const link = Object.assign(document.createElement("a"), { href: url, download: "trainer-research-export.csv" });
+    link.click();
+    URL.revokeObjectURL(url);
+  }
   const { agreement, calibrationGap: gap } = data;
   const totalQuestions = data.questionTypes.reduce((sum, [, count]) => sum + count, 0);
   const gapText = gap === null ? t("Студенты ещё не указывали уверенность.")
@@ -26,7 +35,8 @@ export function AnalyticsPanel() {
     : gap < -GAP_THRESHOLD ? t("Группа недооценивает свои разборы.")
     : t("Уверенность группы совпадает с оценками.");
 
-  return <section className="analytics-panel" aria-label={t("Аналитика группы")}>
+  return <>
+  <section className="analytics-panel" aria-label={t("Аналитика группы")}>
     <article>
       <p className="eyebrow">{t("ТОЧНОСТЬ ИИ-ОЦЕНКИ")}</p>
       {agreement.reviewed > 0 ? <>
@@ -49,5 +59,10 @@ export function AnalyticsPanel() {
           return <li key={type}><span>{t(TYPE_LABEL[type] ?? type)}</span><span className={`bar q-${type}`} style={{ width: `${pct}%` }} /><span>{pct}%</span></li>;
         })}</ul>}
     </article>
-  </section>;
+  </section>
+  {data.answers > 0 && <p className="analytics-export">
+    <button type="button" className="button-secondary" onClick={download}>{t("Скачать данные для исследования (CSV)")}</button>
+    <small>{t("Обезличено: вместо студентов — коды, без имён, почты и текстов ответов.")}</small>
+  </p>}
+  </>;
 }
