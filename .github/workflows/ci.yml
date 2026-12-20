@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
 
+# Новый пуш отменяет ещё идущий прогон той же ветки: результат приходит быстрее.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   backend:
     name: Backend (Rust)
