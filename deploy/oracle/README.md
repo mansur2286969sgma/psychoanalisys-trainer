@@ -38,6 +38,14 @@ cp .env.oracle.example .env.oracle
 
 ## 3. Запуск
 
+Перед первым запуском соберите библиотеку трудов Фрейда (нужна для страницы «Тексты Фрейда» и блока «Что писал Фрейд»; книги уже лежат в репозитории, интернет не нужен):
+
+```bash
+python3 freud-neural-draft/prepare_data.py
+```
+
+Файл `freud-neural-draft/data/freud-library.sqlite` подключается к контейнеру frontend только для чтения. Без него сайт работает, но эти два раздела сообщают, что библиотека не подключена.
+
 ```bash
 docker compose -f compose.oracle.yml --env-file .env.oracle up -d --build
 ```

@@ -35,9 +35,12 @@ services:
       TEACHER_EMAILS: "${TEACHER_EMAILS:-}"
       ADMIN_EMAILS: "${ADMIN_EMAILS:-}"
       DEMO_ENABLED: "${DEMO_ENABLED:-false}"
+      FREUD_LIBRARY_PATH: "/app/freud-library/freud-library.sqlite"
       ALLOWED_STUDENT_DOMAIN: "${ALLOWED_STUDENT_DOMAIN:-}"
     volumes:
       - frontend_data:/app/data
+      # Библиотека трудов Фрейда (создаётся prepare_data.py, см. deploy/oracle/README.md); только чтение.
+      - ./freud-neural-draft/data:/app/freud-library:ro
     depends_on:
       - backend
     restart: unless-stopped
