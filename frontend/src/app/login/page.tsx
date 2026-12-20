@@ -1,2 +1,4 @@
+import { connection } from "next/server";
 import SignInForm from "@/components/SignInForm";
-export default function LoginPage(){return <SignInForm demo={process.env.DEMO_ENABLED==="true"}/>;}
+// connection(): DEMO_ENABLED читается при запросе, а не при сборке — демо включается без пересборки.
+export default async function LoginPage(){await connection();return <SignInForm demo={process.env.DEMO_ENABLED==="true"}/>;}
