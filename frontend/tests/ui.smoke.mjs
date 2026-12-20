@@ -2,6 +2,7 @@
 // ошибки JavaScript, ошибки гидратации и горизонтальная прокрутка на телефоне.
 // Запуск в CI после test:e2e: npm i --no-save playwright && npx playwright install chromium && node tests/ui.smoke.mjs
 import { chromium } from "playwright";
+import { AxeBuilder } from "@axe-core/playwright";
 
 const base = process.env.E2E_BASE_URL ?? "http://localhost:3000";
 const viewports = [
@@ -9,6 +10,17 @@ const viewports = [
   { name: "mobile", width: 390, height: 844 },
 ];
 const problems = [];
+const a11y = new Map(); // правило axe → { impact, help, pages }
+
+async function audit(page, label) {
+  const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
+  for (const v of violations) {
+    const entry = a11y.get(v.id) ?? { impact: v.impact, help: v.help, pages: new Set(), targets: new Set() };
+    entry.pages.add(label);
+    v.nodes.slice(0, 3).forEach(node => entry.targets.add(node.target.join(" ")));
+    a11y.set(v.id, entry);
+  }
+}
 
 function watch(page, label) {
   page.on("pageerror", error => problems.push(`${label}: uncaught ${error.message}`));
@@ -25,6 +37,7 @@ async function visit(context, viewport, path, expectText) {
   if (expectText) await page.getByText(expectText).first().waitFor({ timeout: 15000 });
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   if (overflow > 1) problems.push(`${label}: page is ${overflow}px wider than the screen`);
+  await audit(page, label);
   await page.close();
 }
 
@@ -60,6 +73,12 @@ try {
   await browser.close();
 }
 
+for (const [id, v] of a11y) {
+  console.log(`::warning title=a11y ${id} (${v.impact})::${v.help} | pages: ${[...v.pages].join(", ")} | e.g. ${[...v.targets].slice(0, 3).join(" ; ")}`);
+}
+if (process.env.A11Y_STRICT === "1") {
+  for (const [id, v] of a11y) if (v.impact === "serious" || v.impact === "critical") problems.push(`a11y ${id}: ${v.help}`);
+}
 if (problems.length) {
   console.error(problems.join("\n"));
   process.exit(1);
