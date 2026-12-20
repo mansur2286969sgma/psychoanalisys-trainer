@@ -39,6 +39,7 @@ export default function HistoryPage() {
         <div className="empty-state"><h2>{t("Пока нет отправленных гипотез")}</h2><p>{t("Выберите кейс и сохраните первое наблюдение.")}</p><Link className="button-primary" href="/cases">{t("Открыть каталог")}</Link></div>
       ) : (
         <>
+        <div className="print-actions"><button type="button" className="button-secondary" onClick={() => window.print()}>{t("Печать / PDF")}</button></div>
         <ProgressChart items={items} />
         <CalibrationPanel items={items} />
         <div className="record-list">

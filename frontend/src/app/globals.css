@@ -63,6 +63,14 @@
 .onboarding ol { margin: 8px 0 12px; padding-left: 20px; display: grid; gap: 6px; }
 .onboarding li span { display: block; color: #555; font-size: 14px; }
 .supervision { display: grid; gap: 8px; justify-items: start; margin-top: 8px; }
+.print-actions { display: flex; justify-content: flex-end; margin-bottom: 8px; }
+@media print {
+  .site-header, .mobile-nav, .site-footer, button, .onboarding, .skip-link { display: none !important; }
+  body, .content-page, .record-row, .progress-chart, .calibration-panel { background: white !important; box-shadow: none !important; }
+  .content-page { padding: 0 !important; max-width: none !important; }
+  .record-row, .progress-chart, .calibration-panel { break-inside: avoid; border-color: #bbb !important; }
+  a { color: inherit; text-decoration: none; }
+}
 .session-review { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: white; }
 .session-review summary { cursor: pointer; font-weight: 600; }
 .session-review svg { width: 100%; max-width: 480px; height: auto; display: block; margin: 8px 0 4px; }
