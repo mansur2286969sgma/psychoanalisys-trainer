@@ -1,0 +1,67 @@
+// Проверка в настоящем браузере (Chromium через Playwright) против запущенного сайта:
+// ошибки JavaScript, ошибки гидратации и горизонтальная прокрутка на телефоне.
+// Запуск в CI после test:e2e: npm i --no-save playwright && npx playwright install chromium && node tests/ui.smoke.mjs
+import { chromium } from "playwright";
+
+const base = process.env.E2E_BASE_URL ?? "http://localhost:3000";
+const viewports = [
+  { name: "desktop", width: 1280, height: 800 },
+  { name: "mobile", width: 390, height: 844 },
+];
+const problems = [];
+
+function watch(page, label) {
+  page.on("pageerror", error => problems.push(`${label}: uncaught ${error.message}`));
+  page.on("console", message => {
+    if (message.type() === "error" && /hydrat/i.test(message.text())) problems.push(`${label}: ${message.text()}`);
+  });
+}
+
+async function visit(context, viewport, path, expectText) {
+  const page = await context.newPage();
+  const label = `${viewport.name} ${path}`;
+  watch(page, label);
+  await page.goto(base + path, { waitUntil: "networkidle" });
+  if (expectText) await page.getByText(expectText).first().waitFor({ timeout: 15000 });
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  if (overflow > 1) problems.push(`${label}: page is ${overflow}px wider than the screen`);
+  await page.close();
+}
+
+async function staffLogin(context) {
+  const { csrfToken } = await (await context.request.get(`${base}/api/auth/csrf`)).json();
+  await context.request.post(`${base}/api/auth/callback/credentials`, {
+    form: { csrfToken, email: process.env.ADMIN_LOGIN ?? "admin", password: process.env.ADMIN_PASSWORD ?? "", admin: "true", callbackUrl: base },
+  });
+}
+
+const browser = await chromium.launch();
+try {
+  for (const viewport of viewports) {
+    const student = await browser.newContext({ viewport });
+    const page = await student.newPage();
+    watch(page, `${viewport.name} /login`);
+    await page.goto(`${base}/login`, { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "Попробовать без регистрации" }).click();
+    await page.waitForURL(/\/dashboard/, { timeout: 30000 });
+    await page.getByText("КАК РАБОТАТЬ С ТРЕНАЖЁРОМ").waitFor({ timeout: 15000 });
+    await page.getByRole("button", { name: "Понятно" }).click();
+    await page.getByText("КАК РАБОТАТЬ С ТРЕНАЖЁРОМ").waitFor({ state: "hidden" });
+    await page.close();
+    for (const path of ["/dashboard", "/cases", "/history", "/expert"]) await visit(student, viewport, path);
+    await student.close();
+
+    const teacher = await browser.newContext({ viewport });
+    await staffLogin(teacher);
+    await visit(teacher, viewport, "/teacher/dashboard", "ТОЧНОСТЬ ИИ-ОЦЕНКИ");
+    await teacher.close();
+  }
+} finally {
+  await browser.close();
+}
+
+if (problems.length) {
+  console.error(problems.join("\n"));
+  process.exit(1);
+}
+console.log("PASS: demo login and onboarding work in a real browser; no JS or hydration errors; no horizontal scroll on mobile.");

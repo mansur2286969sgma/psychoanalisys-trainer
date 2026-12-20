@@ -100,6 +100,12 @@ jobs:
       - name: Student journey
         working-directory: frontend
         run: npm run test:e2e
+      - name: Real browser check (desktop and mobile)
+        working-directory: frontend
+        run: |
+          npm i --no-save playwright@1
+          npx playwright install --with-deps chromium
+          node tests/ui.smoke.mjs
       - name: Server logs on failure
         if: failure()
         run: tail -n 80 backend/backend.log frontend/frontend.log
