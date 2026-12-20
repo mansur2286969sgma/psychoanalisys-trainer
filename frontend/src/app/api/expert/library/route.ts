@@ -1,16 +1,5 @@
-import { existsSync } from "node:fs";
-import path from "node:path";
 import { NextResponse } from "next/server";
-
-type SqliteDb = {
-  prepare: (sql: string) => { all: (...params: unknown[]) => unknown[] };
-  close: () => void;
-};
-
-function getDatabaseSync(): (new (path: string, options?: { readOnly?: boolean }) => SqliteDb) | null {
-  const getBuiltin = (process as unknown as { getBuiltinModule?: (id: string) => { DatabaseSync?: new (path: string, options?: { readOnly?: boolean }) => SqliteDb } | undefined }).getBuiltinModule;
-  return getBuiltin?.("node:sqlite")?.DatabaseSync ?? null;
-}
+import { openLibrary } from "@/lib/freudLibrary";
 
 type LibraryRow = {
   workId: string;
@@ -36,22 +25,16 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const rawQuery = url.searchParams.get("q") ?? "";
   const ftsQuery = buildFtsQuery(rawQuery);
-  const dbPath = path.resolve(process.cwd(), "..", "freud-neural-draft", "data", "freud-library.sqlite");
-
-  if (!existsSync(dbPath)) {
-    return NextResponse.json({ available: false, results: [] });
-  }
-  const DatabaseSync = getDatabaseSync();
-  if (!DatabaseSync) {
+  const db = openLibrary();
+  if (!db) {
     return NextResponse.json({ available: false, results: [] });
   }
   if (!ftsQuery) {
+    db.close();
     return NextResponse.json({ available: true, results: [] });
   }
 
-  let db: SqliteDb | null = null;
   try {
-    db = new DatabaseSync(dbPath, { readOnly: true });
     const rows = db
       .prepare(
         `SELECT
@@ -73,6 +56,6 @@ export async function GET(request: Request) {
   } catch {
     return NextResponse.json({ available: true, results: [] }, { status: 400 });
   } finally {
-    db?.close();
+    db.close();
   }
 }
