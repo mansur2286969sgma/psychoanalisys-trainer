@@ -5,6 +5,7 @@
   "scripts": {
     "admin:create": "node scripts/create-admin.mjs",
     "test:auth": "node tests/auth.integration.mjs",
+    "test:e2e": "node tests/e2e.integration.mjs",
     "predev": "npm run db:setup",
     "prebuild": "npm run db:setup",
     "dev": "next dev",

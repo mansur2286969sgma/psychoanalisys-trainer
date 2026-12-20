@@ -46,3 +46,60 @@ jobs:
       - run: npx tsc --noEmit
       - run: npm test
       - run: npm run build
+
+  e2e:
+    name: End-to-end (backend + frontend)
+    runs-on: ubuntu-latest
+    needs: [backend, frontend]
+    env:
+      BACKEND_SERVICE_TOKEN: ci-only-token-not-used-anywhere-else-1234567890
+      AUTH_SECRET: ci-only-secret-not-used-anywhere-else-1234567890
+      AUTH_TRUST_HOST: "true"
+      AUTH_URL: http://localhost:3000
+      DATABASE_URL: file:./dev.db
+      SQLITE_DATABASE_URL: file:./dev.db
+      ADMIN_PASSWORD: ci-admin-password-123456
+      DEMO_ENABLED: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Start backend (offline templates, no AI key)
+        working-directory: backend
+        env:
+          DATABASE_URL: sqlite://backend.sqlite?mode=rwc
+          BIND_ADDRESS: 127.0.0.1:8081
+          OFFLINE_ONLY: "1"
+        run: |
+          cargo build
+          nohup ./target/debug/psychoanalysis-trainer-backend > backend.log 2>&1 &
+      - name: Build and start frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+          npm run admin:create
+          nohup npm start > frontend.log 2>&1 &
+      - name: Wait for both servers
+        run: |
+          for i in $(seq 60); do
+            curl -sf -H "Authorization: Bearer $BACKEND_SERVICE_TOKEN" http://127.0.0.1:8081/api/health >/dev/null && curl -sf http://localhost:3000 -o /dev/null && exit 0
+            sleep 2
+          done
+          exit 1
+      - name: Auth and access-control tests
+        working-directory: frontend
+        run: npm run test:auth
+      - name: Student journey
+        working-directory: frontend
+        run: npm run test:e2e
+      - name: Server logs on failure
+        if: failure()
+        run: tail -n 80 backend/backend.log frontend/frontend.log
