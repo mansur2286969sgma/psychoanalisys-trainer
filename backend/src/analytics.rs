@@ -76,6 +76,47 @@ pub fn summarize(
     }
 }
 
+/// Стабильный псевдоним студента для экспорта (FNV-1a): без имени и почты, но один студент — один код.
+pub fn pseudonym(student_id: &str) -> String {
+    let hash = student_id.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+    });
+    format!("S-{:08x}", hash >> 32)
+}
+
+/// Типы вопросов пациенту в порядке столбцов экспорта.
+pub const QUESTION_TYPES: [&str; 5] = ["open", "empathic", "closed", "leading", "rude"];
+
+/// Одна строка обезличенного экспорта: только числа и коды, без текстов ответов.
+pub fn export_row(
+    student_id: &str,
+    case_id: &str,
+    created_at: &str,
+    evaluation: &Evaluation,
+    questions: &[i64; 5],
+) -> String {
+    let reasoning = evaluation.reasoning.as_ref();
+    let opt = |v: Option<i64>| v.map(|n| n.to_string()).unwrap_or_default();
+    let mut cells = vec![
+        pseudonym(student_id),
+        case_id.to_owned(),
+        created_at.to_owned(),
+        evaluation.assessment_mode.clone(),
+        evaluation.method.clone().unwrap_or_default(),
+        evaluation.score.to_string(),
+        opt(evaluation.teacher_review.as_ref().and_then(|r| r.score)),
+        opt(reasoning.and_then(|r| r.confidence).map(i64::from)),
+        opt(reasoning.map(|r| r.concept_ids.len() as i64)),
+        opt(reasoning.map(|r| r.observation_indices.len() as i64)),
+        opt(reasoning.map(|r| r.dialogue_quotes.len() as i64)),
+        questions.iter().sum::<i64>().to_string(),
+    ];
+    cells.extend(questions.iter().map(i64::to_string));
+    cells.join(",")
+}
+
+pub const EXPORT_HEADER: &str = "student,case_id,created_at,mode,method,ai_score,teacher_score,confidence,concepts,case_quotes,dialogue_quotes,questions_total,q_open,q_empathic,q_closed,q_leading,q_rude";
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -113,6 +154,18 @@ mod tests {
         let json = serde_json::to_value(&result).unwrap();
         assert_eq!(json["agreement"]["within10Pct"], 50.0);
         assert_eq!(json["questionTypes"][0], serde_json::json!(["open", 4]));
+    }
+
+    #[test]
+    fn export_is_anonymous_and_stable() {
+        let a = pseudonym("user-123");
+        assert_eq!(a, pseudonym("user-123"));
+        assert_ne!(a, pseudonym("user-124"));
+        assert!(a.starts_with("S-") && a.len() == 10);
+        let row = export_row("user-123", "case-1", "2026-12-20 10:00:00", &eval(80, Some(70), Some(90)), &[2, 1, 0, 1, 0]);
+        assert_eq!(row, format!("{a},case-1,2026-12-20 10:00:00,learning,,80,70,90,0,0,0,4,2,1,0,1,0"));
+        assert_eq!(row.split(',').count(), EXPORT_HEADER.split(',').count());
+        assert!(!row.contains("user-123"));
     }
 
     #[test]

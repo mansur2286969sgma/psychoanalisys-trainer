@@ -96,6 +96,7 @@ pub fn router(pool: SqlitePool, provider: Arc<dyn AiProvider>, service_token: St
         .route("/api/answers/{id}/review", put(review_answer))
         .route("/api/admin/activity", get(admin_activity))
         .route("/api/analytics", get(teacher_analytics))
+        .route("/api/analytics/export", get(analytics_export))
         .route("/api/freud/answer", post(freud_answer))
         .with_state(state)
         .layer(middleware::from_fn_with_state(
@@ -1286,6 +1287,59 @@ async fn freud_answer(
         .await
         .map_err(AppError::Internal)?;
     Ok(Json(serde_json::json!({ "answer": answer })))
+}
+
+/// Обезличенный CSV для исследования: псевдоним студента, оценки, уверенность, стиль вопросов.
+async fn analytics_export(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<axum::response::Response, AppError> {
+    require_role(&headers, "teacher")?;
+    let answers = sqlx::query_as::<_, (String, String, String, String)>(
+        "SELECT student_id, case_id, evaluation, created_at FROM answers ORDER BY created_at",
+    )
+    .fetch_all(&state.pool)
+    .await?;
+    let counts = sqlx::query_as::<_, (String, String, String, i64)>(
+        "SELECT student_id, case_id, question_type, COUNT(*) FROM patient_messages WHERE role='student' AND question_type IS NOT NULL GROUP BY student_id, case_id, question_type",
+    )
+    .fetch_all(&state.pool)
+    .await?;
+    let mut questions: std::collections::HashMap<(String, String), [i64; 5]> =
+        std::collections::HashMap::new();
+    for (student, case_id, qtype, count) in counts {
+        if let Some(i) = crate::analytics::QUESTION_TYPES.iter().position(|t| *t == qtype) {
+            questions.entry((student, case_id)).or_default()[i] = count;
+        }
+    }
+    let mut csv = String::from(crate::analytics::EXPORT_HEADER);
+    for (student, case_id, raw, created_at) in answers {
+        let Ok(evaluation) = serde_json::from_str::<Evaluation>(&raw) else {
+            continue;
+        };
+        let q = questions
+            .get(&(student.clone(), case_id.clone()))
+            .copied()
+            .unwrap_or_default();
+        csv.push('\n');
+        csv.push_str(&crate::analytics::export_row(
+            &student,
+            &case_id,
+            &created_at,
+            &evaluation,
+            &q,
+        ));
+    }
+    Ok(axum::response::IntoResponse::into_response((
+        [
+            (axum::http::header::CONTENT_TYPE, "text/csv; charset=utf-8"),
+            (
+                axum::http::header::CONTENT_DISPOSITION,
+                "attachment; filename=\"trainer-research-export.csv\"",
+            ),
+        ],
+        csv,
+    )))
 }
 
 async fn teacher_analytics(
