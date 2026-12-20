@@ -5,7 +5,7 @@
 
 [![CI](https://github.com/mansur2286969sgma/psychoanalisys-trainer/actions/workflows/ci.yml/badge.svg)](https://github.com/mansur2286969sgma/psychoanalisys-trainer/actions/workflows/ci.yml)
 
-`v0.8.0-alpha` · Rust (Axum) + Next.js · English / Russian / Kazakh · [Changelog](CHANGELOG.md)
+`v0.9.0-alpha` · Rust (Axum) + Next.js · English / Russian / Kazakh · [Changelog](CHANGELOG.md)
 
 ## Why
 
@@ -20,6 +20,7 @@ Psychology students analyse only a few cases per semester, and early interpretat
 - **Quote verification.** Quotations in the hypothesis are checked against the case text and the patient's actual words; invented quotes lose points.
 - **Confidence calibration.** Students rate their confidence in each hypothesis; the history page shows a progress chart and whether they are systematically over- or under-confident.
 - **What Freud wrote.** Feedback links each concept to a matching passage from 16 of Freud's works (public-domain English translations).
+- **Ask Freud's texts.** Retrieval-augmented Q&A: a question in Russian, Kazakh or English is mapped to search terms, the best passages are found with SQLite full-text search, and the AI answers only from those passages with numbered citations. The AI never speaks as Freud and cannot invent quotes; without AI the page still shows the passages.
 - **Socratic hints.** One guiding question per step, never an answer. Disabled in exam mode.
 - **AI case generator** with teacher review before publishing, plus a rule-based expert system (8 rules) that works without any AI.
 - **Teacher tools.** Case editor, review of student answers with a final score, the student's session chart, activity log.
