@@ -34,6 +34,7 @@ const routeLabels: Record<string, string> = {
   "/register": "Регистрация",
   "/admin/login":"Вход администратора",
   "/feedback": "Предложить идею",
+  "/freud": "Тексты Фрейда",
 };
 
 export default function AppFrame({ children }: { children: React.ReactNode }) {
@@ -44,7 +45,7 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
   const {data:session,status}=useSession();
   const authenticated=!!session?.user.id;
   const [menuOpen, setMenuOpen] = useState(false);
-  const links = [{ href: "/expert", label: "Экспертная система" }, ...(role === "teacher" ? teacherLinks : studentLinks)];
+  const links = [{ href: "/expert", label: "Экспертная система" }, { href: "/freud", label: "Тексты Фрейда" }, ...(role === "teacher" ? teacherLinks : studentLinks)];
   const currentLabel = routeLabels[pathname];
 
   return (

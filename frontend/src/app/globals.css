@@ -81,6 +81,18 @@
 .suggestions-panel li { padding: 10px 0; border-top: 1px solid var(--line); }
 .suggestions-panel li.is-done { opacity: .6; }
 .suggestion-meta { font-size: 13px; color: #555; overflow-wrap: anywhere; }
+.freud-ask { display: grid; grid-template-columns: 1fr auto; gap: 8px; max-width: 760px; }
+.freud-ask input { min-width: 0; }
+.freud-examples { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 16px; }
+.freud-answer { max-width: 760px; padding: 14px 16px; border: 1px solid #c3decb; border-radius: 6px; background: #f3f9f5; }
+.freud-answer p { margin: 0 0 8px; line-height: 1.6; }
+.freud-answer small { color: #6b6b6b; }
+.citation { font-size: 12px; vertical-align: super; text-decoration: none; color: var(--forest); font-weight: 600; }
+.freud-passages { max-width: 760px; padding-left: 0; list-style: none; display: grid; gap: 12px; margin-top: 16px; }
+.freud-passages blockquote { margin: 6px 0 0; padding: 8px 12px; border-left: 3px solid var(--forest); background: white; font-family: Georgia, serif; line-height: 1.55; white-space: pre-line; overflow-wrap: anywhere; }
+.freud-passages li:target blockquote { background: #fff8e6; }
+.freud-terms { font-size: 12px; color: #6b6b6b; }
+@media (max-width: 560px) { .freud-ask { grid-template-columns: 1fr; } }
 .session-review { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: white; }
 .session-review summary { cursor: pointer; font-weight: 600; }
 .session-review svg { width: 100%; max-width: 480px; height: auto; display: block; margin: 8px 0 4px; }
