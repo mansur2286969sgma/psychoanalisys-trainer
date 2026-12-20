@@ -61,6 +61,7 @@ jobs:
       ADMIN_PASSWORD: ci-admin-password-123456
       DEMO_ENABLED: "true"
       E2E_EXPECT_LIBRARY: "1"
+      A11Y_STRICT: "1"
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable

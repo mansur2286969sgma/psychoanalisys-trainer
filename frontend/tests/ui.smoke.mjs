@@ -64,6 +64,25 @@ try {
     await page.getByText("КАК РАБОТАТЬ С ТРЕНАЖЁРОМ").waitFor({ state: "hidden" });
     await page.close();
     for (const path of ["/dashboard", "/cases", "/history", "/expert", "/feedback", "/freud"]) await visit(student, viewport, path);
+
+    // Самый сложный экран: открыть кейс, задать вопрос пациенту, отметить его ответ, запросить записку супервизора.
+    const practice = await student.newPage();
+    const label = `${viewport.name} case practice`;
+    watch(practice, label);
+    await practice.goto(`${base}/cases`, { waitUntil: "networkidle" });
+    await practice.getByRole("button", { name: /E2E: трудное решение/ }).first().click();
+    await practice.getByRole("textbox", { name: "Вопрос пациенту" }).fill("Что вы чувствуете, когда думаете о переезде?");
+    await practice.getByRole("button", { name: "Задать вопрос" }).click();
+    await practice.getByRole("button", { name: "+ наблюдение" }).first().waitFor({ timeout: 30000 });
+    await practice.getByRole("button", { name: "+ наблюдение" }).first().click();
+    await practice.getByText("Разбор сессии").first().waitFor();
+    await practice.getByRole("button", { name: "Записка супервизора" }).click();
+    await practice.getByText("Супервизор:").waitFor({ timeout: 30000 });
+    const overflow = await practice.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    if (overflow > 1) problems.push(`${label}: page is ${overflow}px wider than the screen`);
+    await audit(practice, label);
+    audited += 1;
+    await practice.close();
     await student.close();
 
     const teacher = await browser.newContext({ viewport });
