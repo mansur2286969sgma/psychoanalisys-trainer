@@ -5,7 +5,7 @@
 
 [![CI](https://github.com/mansur2286969sgma/psychoanalisys-trainer/actions/workflows/ci.yml/badge.svg)](https://github.com/mansur2286969sgma/psychoanalisys-trainer/actions/workflows/ci.yml)
 
-`v0.6.0-alpha` · Rust (Axum) + Next.js · English / Russian / Kazakh · [Changelog](CHANGELOG.md)
+`v0.7.0-alpha` · Rust (Axum) + Next.js · English / Russian / Kazakh · [Changelog](CHANGELOG.md)
 
 ## Why
 
@@ -46,7 +46,16 @@ The browser never talks to the Rust API directly: Next.js checks the session and
 
 Requirements: Node.js 22+, Rust (stable). Start the backend with `backend/run.ps1`, then `npm ci && npm run dev` in `frontend`. Full setup, environment variables and the API reference are in the Russian documentation below.
 
-Tests: `cargo test` in `backend`; `npm test`, `npm run lint`, `npx tsc --noEmit` in `frontend`. GitHub Actions runs all of them, plus clippy and a production build, on every push.
+## Quality checks
+
+Every push runs GitHub Actions:
+
+- **Backend:** `cargo test` (unit and API tests) and `cargo clippy -D warnings`.
+- **Frontend:** ESLint, TypeScript, unit tests and a production build.
+- **End-to-end:** the real Rust API and Next.js server start together; scripted tests cover sign-in and access control, then a full student journey: a teacher publishes a case, a demo student talks to the patient, gets a supervisor's note and submits an analysis with a quote from the dialogue; a forged quote is rejected and teacher analytics update.
+- **Real browser:** Chromium opens the site at desktop and phone width, signs in with the demo button, and fails on JavaScript errors, hydration errors or horizontal scrolling on mobile.
+
+Run locally: `cargo test` in `backend`; `npm test`, `npm run lint`, `npx tsc --noEmit` in `frontend`; with both servers running, `npm run test:auth` and `npm run test:e2e`.
 
 ## Disclaimer
 
