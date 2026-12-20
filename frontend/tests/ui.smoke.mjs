@@ -10,6 +10,7 @@ const viewports = [
   { name: "mobile", width: 390, height: 844 },
 ];
 const problems = [];
+let audited = 0;
 const a11y = new Map(); // правило axe → { impact, help, pages }
 
 async function audit(page, label) {
@@ -38,6 +39,7 @@ async function visit(context, viewport, path, expectText) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   if (overflow > 1) problems.push(`${label}: page is ${overflow}px wider than the screen`);
   await audit(page, label);
+  audited += 1;
   await page.close();
 }
 
@@ -76,6 +78,7 @@ try {
 for (const [id, v] of a11y) {
   console.log(`::warning title=a11y ${id} (${v.impact})::${v.help} | pages: ${[...v.pages].join(", ")} | e.g. ${[...v.targets].slice(0, 3).join(" ; ")}`);
 }
+console.log(`::notice title=a11y summary::${audited} pages audited (WCAG 2 A/AA), ${a11y.size} rules violated`);
 if (process.env.A11Y_STRICT === "1") {
   for (const [id, v] of a11y) if (v.impact === "serious" || v.impact === "critical") problems.push(`a11y ${id}: ${v.help}`);
 }
