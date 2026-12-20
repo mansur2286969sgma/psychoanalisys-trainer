@@ -18,7 +18,7 @@ async function audit(page, label) {
   for (const v of violations) {
     const entry = a11y.get(v.id) ?? { impact: v.impact, help: v.help, pages: new Set(), targets: new Set() };
     entry.pages.add(label);
-    v.nodes.slice(0, 3).forEach(node => entry.targets.add(node.target.join(" ")));
+    v.nodes.slice(0, 3).forEach(node => entry.targets.add(`${node.target.join(" ")} — ${(node.any[0]?.message ?? "").slice(0, 160)}`));
     a11y.set(v.id, entry);
   }
 }
