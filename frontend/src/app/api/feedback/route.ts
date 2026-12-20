@@ -8,7 +8,8 @@ export async function POST(request: Request) {
   if (isForeignOrigin(request)) return NextResponse.json({ error: "Недопустимый источник запроса" }, { status: 403 });
   const session = await requireAuth();
   if (!session) return NextResponse.json({ error: "Войдите в аккаунт" }, { status: 401 });
-  if (!canSuggest(session.user.email)) {
+  const email = session.user.email;
+  if (!email || !canSuggest(email)) {
     return NextResponse.json({ error: "Предложения принимаются от аккаунтов с почтой. Зарегистрируйтесь, чтобы отправить сообщение." }, { status: 403 });
   }
   const parsed = parseSuggestion(await request.json().catch(() => null));
@@ -17,7 +18,7 @@ export async function POST(request: Request) {
     where: { userId: session.user.id, createdAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) } },
   });
   if (recent >= DAILY_LIMIT) return NextResponse.json({ error: "Не больше 10 сообщений в сутки. Спасибо за активность!" }, { status: 429 });
-  const created = await prisma.suggestion.create({ data: { ...parsed, userId: session.user.id, email: session.user.email } });
+  const created = await prisma.suggestion.create({ data: { ...parsed, userId: session.user.id, email } });
   return NextResponse.json({ id: created.id }, { status: 201 });
 }
 
