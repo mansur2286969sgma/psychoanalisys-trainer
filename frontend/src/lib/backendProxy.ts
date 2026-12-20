@@ -1,4 +1,4 @@
-import {requireAuth} from "./authGuard";
+import {isForeignOrigin, requireAuth} from "./authGuard";
 import {resolveViewRole} from "./viewRole";
 
 export async function backendProxy(request:Request,path:string[]) {
@@ -7,11 +7,7 @@ export async function backendProxy(request:Request,path:string[]) {
   if(!["health","concepts","cases","answers","progress","admin","analytics"].includes(path[0])||path.some(segment=>segment==="."||segment===".."||segment.includes("/")||segment.includes("\\"))){
     return Response.json({error:"Маршрут не найден"},{status:404});
   }
-  const origin=request.headers.get("origin");
-  const forwardedHost=request.headers.get("x-forwarded-host")??request.headers.get("host");
-  const forwardedProto=request.headers.get("x-forwarded-proto")?.split(",")[0].trim()??new URL(request.url).protocol.replace(":","");
-  const expectedOrigin=forwardedHost?`${forwardedProto}://${forwardedHost}`:new URL(request.url).origin;
-  if(!["GET","HEAD"].includes(request.method)&&origin&&origin!==expectedOrigin)return Response.json({error:"Недопустимый источник запроса"},{status:403});
+  if(isForeignOrigin(request))return Response.json({error:"Недопустимый источник запроса"},{status:403});
   const studentAnswer=request.method==="POST"&&path.length===3&&path[0]==="cases"&&path[2]==="answers";
   const studentGeneration=request.method==="POST"&&path.length===2&&path[0]==="cases"&&path[1]==="practice";
   const studentPatientChat=request.method==="POST"&&path[0]==="cases"&&((path.length===3&&path[2]==="patient-chat")||(path.length===4&&path[2]==="patient-chat"&&path[3]==="reset"));

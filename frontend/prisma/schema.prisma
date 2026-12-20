@@ -24,6 +24,22 @@ model User {
 
   createdCases Case[]    @relation("CaseAuthor")
   sessions     Session[]
+  suggestions  Suggestion[]
+}
+
+// Предложения и сообщения об ошибках от пользователей, вошедших по почте.
+model Suggestion {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  email     String
+  kind      String   // idea | bug | case
+  message   String
+  page      String?
+  status    String   @default("new") // new | done
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
 }
 
 model Concept {
