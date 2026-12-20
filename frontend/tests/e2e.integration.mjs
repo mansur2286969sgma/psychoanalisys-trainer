@@ -117,9 +117,25 @@ const analytics = await json(await teacher("/api/backend/analytics"));
 assert.ok(analytics.answers >= 1 && analytics.students >= 1, "teacher analytics counts the answer");
 assert.equal((await student("/api/backend/analytics")).status, 403, "students cannot read analytics");
 
-for (const page of ["/dashboard", "/cases", "/history"]) {
+// Предложения: принимаются от аккаунтов с почтой, демо получает отказ, преподаватель видит и отмечает.
+const suggestion = { kind: "idea", message: "Добавьте кейс про сновидения и перенос", page: "/cases" };
+assert.equal((await student("/api/feedback", { method: "POST", body: JSON.stringify(suggestion) })).status, 403, "demo accounts cannot suggest");
+const member = client();
+const email = `e2e-${Date.now()}@example.test`;
+await json(await member("/api/register", { method: "POST", body: JSON.stringify({ email, password: "e2e-password-123" }) }), 201);
+assert.equal((await signIn(member, "credentials", { email, password: "e2e-password-123", admin: "false" })).user.role, "student");
+assert.equal((await member("/api/feedback", { method: "POST", headers: { Origin: "https://evil.example" }, body: JSON.stringify(suggestion) })).status, 403, "foreign origin is blocked");
+assert.equal((await member("/api/feedback", { method: "POST", body: JSON.stringify({ kind: "idea", message: "коротко" }) })).status, 400);
+await json(await member("/api/feedback", { method: "POST", body: JSON.stringify(suggestion) }), 201);
+assert.equal((await member("/api/feedback")).status, 403, "students cannot read suggestions");
+const inbox = await json(await teacher("/api/feedback"));
+const saved = inbox.find(item => item.email === email);
+assert.ok(saved && saved.status === "new" && saved.page === "/cases", "teacher sees the suggestion with the author's email");
+assert.equal((await json(await teacher("/api/feedback", { method: "PATCH", body: JSON.stringify({ id: saved.id, status: "done" }) }))).status, "done");
+
+for (const page of ["/dashboard", "/cases", "/history", "/feedback"]) {
   assert.equal((await student(page)).status, 200, `student page ${page} renders`);
 }
 assert.equal((await teacher("/teacher/dashboard")).status, 200, "teacher dashboard renders");
 
-console.log("PASS: teacher publishes a case; demo student chats, gets a supervisor's note, cites the dialogue; forged quote rejected; analytics updated; pages render.");
+console.log("PASS: teacher publishes a case; demo student chats, gets a supervisor's note, cites the dialogue; forged quote rejected; analytics updated; suggestions stored for email accounts only; pages render.");

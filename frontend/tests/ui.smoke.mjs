@@ -48,7 +48,7 @@ try {
     await page.getByRole("button", { name: "Понятно" }).click();
     await page.getByText("КАК РАБОТАТЬ С ТРЕНАЖЁРОМ").waitFor({ state: "hidden" });
     await page.close();
-    for (const path of ["/dashboard", "/cases", "/history", "/expert"]) await visit(student, viewport, path);
+    for (const path of ["/dashboard", "/cases", "/history", "/expert", "/feedback"]) await visit(student, viewport, path);
     await student.close();
 
     const teacher = await browser.newContext({ viewport });
