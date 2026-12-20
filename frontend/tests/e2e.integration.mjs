@@ -133,9 +133,19 @@ const saved = inbox.find(item => item.email === email);
 assert.ok(saved && saved.status === "new" && saved.page === "/cases", "teacher sees the suggestion with the author's email");
 assert.equal((await json(await teacher("/api/feedback", { method: "PATCH", body: JSON.stringify({ id: saved.id, status: "done" }) }))).status, "done");
 
-for (const page of ["/dashboard", "/cases", "/history", "/feedback"]) {
+// Тексты Фрейда: поиск по корпусу работает и без ИИ (в CI ответ ИИ отключён).
+const freud = await json(await student("/api/expert/ask", { method: "POST", body: JSON.stringify({ question: "Почему сновидение — исполнение желания?" }) }));
+if (process.env.E2E_EXPECT_LIBRARY === "1") {
+  assert.equal(freud.available, true, "Freud library is installed");
+  assert.deepEqual(freud.terms, ["dream", "wish"]);
+  assert.ok(freud.passages.length > 0 && freud.passages.every(p => p.title && p.year && p.text), "passages come with title and year");
+  assert.equal(freud.answer, null, "offline mode returns passages only");
+}
+assert.equal((await client()("/api/expert/ask", { method: "POST", body: JSON.stringify({ question: "сон" }) })).status, 401, "guests cannot ask");
+
+for (const page of ["/dashboard", "/cases", "/history", "/feedback", "/freud"]) {
   assert.equal((await student(page)).status, 200, `student page ${page} renders`);
 }
 assert.equal((await teacher("/teacher/dashboard")).status, 200, "teacher dashboard renders");
 
-console.log("PASS: teacher publishes a case; demo student chats, gets a supervisor's note, cites the dialogue; forged quote rejected; analytics updated; suggestions stored for email accounts only; pages render.");
+console.log("PASS: teacher publishes a case; demo student chats, gets a supervisor's note, cites the dialogue; forged quote rejected; analytics updated; suggestions stored for email accounts only; Freud passages found; pages render.");

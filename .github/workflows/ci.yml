@@ -60,6 +60,7 @@ jobs:
       SQLITE_DATABASE_URL: file:./dev.db
       ADMIN_PASSWORD: ci-admin-password-123456
       DEMO_ENABLED: "true"
+      E2E_EXPECT_LIBRARY: "1"
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
@@ -80,6 +81,8 @@ jobs:
         run: |
           cargo build
           nohup ./target/debug/psychoanalysis-trainer-backend > backend.log 2>&1 &
+      - name: Build the Freud library from the books in the repo
+        run: python3 -I freud-neural-draft/prepare_data.py
       - name: Build and start frontend
         working-directory: frontend
         run: |
