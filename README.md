@@ -5,7 +5,7 @@
 
 [![CI](https://github.com/mansur2286969sgma/psychoanalisys-trainer/actions/workflows/ci.yml/badge.svg)](https://github.com/mansur2286969sgma/psychoanalisys-trainer/actions/workflows/ci.yml)
 
-`v0.7.0-alpha` · Rust (Axum) + Next.js · English / Russian / Kazakh · [Changelog](CHANGELOG.md)
+`v0.8.0-alpha` · Rust (Axum) + Next.js · English / Russian / Kazakh · [Changelog](CHANGELOG.md)
 
 ## Why
 
@@ -25,6 +25,7 @@ Psychology students analyse only a few cases per semester, and early interpretat
 - **Teacher tools.** Case editor, review of student answers with a final score, the student's session chart, activity log.
 - **Group analytics.** How closely AI scores match the teacher's final scores, how well-calibrated the group is, and which kinds of questions students ask the patient.
 - **Safety.** The model sees dialogue history from the database, not from the browser; replies are checked for leaks of hidden details; AI calls are rate-limited per user.
+- **User suggestions.** Signed-in users with an email can send ideas, bug reports or case suggestions from any page; they are stored in the database with the author's email, and the admin marks them as handled.
 - **Demo mode.** With `DEMO_ENABLED=true`, visitors can try the trainer as a student without signing up.
 
 ## Architecture
