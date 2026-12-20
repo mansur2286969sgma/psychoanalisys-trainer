@@ -130,6 +130,19 @@ pub async fn evaluate_answer(
     parse_with_retry(provider, &system_prompt, user_prompt, false).await
 }
 
+/// Ответ на вопрос о трудах Фрейда строго по найденным фрагментам корпуса.
+pub async fn freud_answer(
+    provider: &dyn AiProvider,
+    user_prompt: &str,
+    lang: &str,
+) -> anyhow::Result<String> {
+    let system_prompt = with_language(include_str!("../../prompts/freud-reader.md"), lang);
+    let raw = provider.complete(&system_prompt, user_prompt).await?;
+    let text = raw.rsplit("</think>").next().unwrap_or(&raw).trim();
+    anyhow::ensure!(!text.is_empty(), "ИИ не вернул ответ");
+    Ok(text.to_owned())
+}
+
 /// Записка супервизора по интервью; без ИИ используется шаблон из `patient_state`.
 pub async fn supervision_note(
     provider: &dyn AiProvider,

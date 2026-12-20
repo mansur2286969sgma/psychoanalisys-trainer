@@ -96,6 +96,7 @@ pub fn router(pool: SqlitePool, provider: Arc<dyn AiProvider>, service_token: St
         .route("/api/answers/{id}/review", put(review_answer))
         .route("/api/admin/activity", get(admin_activity))
         .route("/api/analytics", get(teacher_analytics))
+        .route("/api/freud/answer", post(freud_answer))
         .with_state(state)
         .layer(middleware::from_fn_with_state(
             pool,
@@ -1238,6 +1239,55 @@ async fn answer_hints(
     ))
 }
 
+#[derive(serde::Deserialize)]
+struct FreudPassage {
+    title: String,
+    year: i64,
+    text: String,
+}
+
+#[derive(serde::Deserialize)]
+struct FreudQuestion {
+    question: String,
+    passages: Vec<FreudPassage>,
+}
+
+/// Ответ по фрагментам корпуса Фрейда (поиск фрагментов делает frontend, где лежит библиотека).
+/// Без ИИ возвращает `answer: null` — интерфейс тогда показывает только найденные фрагменты.
+async fn freud_answer(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<FreudQuestion>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    role(&headers)?;
+    let question = request.question.trim();
+    if question.chars().count() < 3
+        || question.len() > 1000
+        || request.passages.is_empty()
+        || request.passages.len() > 5
+        || request.passages.iter().any(|p| p.text.len() > 4000 || p.title.len() > 300)
+    {
+        return Err(AppError::BadRequest("Некорректный вопрос".into()));
+    }
+    if state.provider.mode() == "templates" {
+        return Ok(Json(serde_json::json!({ "answer": null })));
+    }
+    ai_budget(&state, &headers, "freud", 15)?;
+    let fragments = request
+        .passages
+        .iter()
+        .enumerate()
+        .map(|(i, p)| format!("[{}] {} ({}):\n{}", i + 1, p.title, p.year, p.text.trim()))
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    let lang = language(&headers);
+    let prompt = format!("Language: {lang}\nФрагменты:\n{fragments}\n\nВопрос студента: {question}");
+    let answer = crate::ai::freud_answer(state.provider.as_ref(), &prompt, lang)
+        .await
+        .map_err(AppError::Internal)?;
+    Ok(Json(serde_json::json!({ "answer": answer })))
+}
+
 async fn teacher_analytics(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -1989,6 +2039,22 @@ mod tests {
         assert!(activity["students"].as_array().unwrap().iter().any(|s| s["email"] == "admin@gmail.com" && s["name"] == "Админ"));
         assert_eq!(activity["patientChats"].as_array().unwrap().len(), 2);
         assert_eq!(activity["answers"].as_array().unwrap().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn freud_answer_validates_input_and_degrades_without_ai() {
+        let app = test_app().await;
+        let ask = |body: serde_json::Value| {
+            build_request("POST", "/api/freud/answer", "student", Body::from(body.to_string()))
+        };
+        let ok = serde_json::json!({"question": "Что такое перенос?", "passages": [{"title": "A General Introduction to Psychoanalysis", "year": 1920, "text": "Transference..."}]});
+        let response = app.clone().oneshot(ask(ok)).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert!(value["answer"].is_null(), "templates mode returns passages only");
+        let empty = serde_json::json!({"question": "Что такое перенос?", "passages": []});
+        assert_eq!(app.oneshot(ask(empty)).await.unwrap().status(), StatusCode::BAD_REQUEST);
     }
 
     #[tokio::test]
