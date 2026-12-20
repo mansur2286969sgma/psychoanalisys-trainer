@@ -3,6 +3,7 @@ import { useLocale } from "@/lib/locale";
 import Feedback from "@/components/Feedback";
 import ReviewEditor from "@/components/ReviewEditor";
 import { AnalyticsPanel } from "@/components/AnalyticsPanel";
+import { SuggestionsPanel } from "@/components/SuggestionsPanel";
 import { SessionReview } from "@/components/SessionReview";
 
 import { useEffect, useState } from "react";
@@ -174,6 +175,7 @@ export default function TeacherDashboard() {
       </div>
 
       <AnalyticsPanel />
+      <SuggestionsPanel />
 
       <div className="case-filters">
         <select aria-label={t("Статус публикации")} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as "all" | "published" | "draft")}>

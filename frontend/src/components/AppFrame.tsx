@@ -33,6 +33,7 @@ const routeLabels: Record<string, string> = {
   "/login": "Вход",
   "/register": "Регистрация",
   "/admin/login":"Вход администратора",
+  "/feedback": "Предложить идею",
 };
 
 export default function AppFrame({ children }: { children: React.ReactNode }) {
@@ -113,6 +114,7 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
       <main className="page-main">{children}</main>
       <footer className="site-footer">
         <p>{t("Учебный тренажёр. Кейсы вымышлены и не заменяют клиническую практику.")}</p>
+        <p><Link href={`/feedback?from=${encodeURIComponent(pathname)}`}>{t("Предложить идею или сообщить об ошибке")}</Link></p>
       </footer>
     </div>
   );
