@@ -60,6 +60,12 @@ Every push runs GitHub Actions:
 
 Run locally: `cargo test` in `backend`; `npm test`, `npm run lint`, `npx tsc --noEmit` in `frontend`; with both servers running, `npm run test:auth` and `npm run test:e2e`.
 
+## Roadmap
+
+- **Now (alpha):** core training loop, AI patient with trust and resistance, quote verification, confidence calibration, Freud's texts with citations, teacher analytics, CI with end-to-end, browser and accessibility checks.
+- **Next (beta):** a pilot with psychology teachers and students; a curated set of starter cases written together with psychologists; group accounts issued in advance by the teacher; collecting suggestions through the built-in form.
+- **Then (1.0):** a scoring rubric agreed with psychology teachers, pilot results (AI–teacher agreement, calibration over time) published in this README, and a stable release.
+
 ## Disclaimer
 
 An educational tool. All patients are fictional; the app does not diagnose real people, and Freud's theory is used as a historical framework for training interpretation, not as clinical guidance.
