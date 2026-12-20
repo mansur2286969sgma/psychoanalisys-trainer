@@ -5,7 +5,7 @@
 
 [![CI](https://github.com/mansur2286969sgma/psychoanalisys-trainer/actions/workflows/ci.yml/badge.svg)](https://github.com/mansur2286969sgma/psychoanalisys-trainer/actions/workflows/ci.yml)
 
-`v0.9.0-alpha` · Rust (Axum) + Next.js · English / Russian / Kazakh · [Changelog](CHANGELOG.md)
+`v0.10.0-alpha` · Rust (Axum) + Next.js · English / Russian / Kazakh · [Changelog](CHANGELOG.md)
 
 ## Why
 
@@ -24,7 +24,7 @@ Psychology students analyse only a few cases per semester, and early interpretat
 - **Socratic hints.** One guiding question per step, never an answer. Disabled in exam mode.
 - **AI case generator** with teacher review before publishing, plus a rule-based expert system (8 rules) that works without any AI.
 - **Teacher tools.** Case editor, review of student answers with a final score, the student's session chart, activity log.
-- **Group analytics.** How closely AI scores match the teacher's final scores, how well-calibrated the group is, and which kinds of questions students ask the patient.
+- **Group analytics.** How closely AI scores match the teacher's final scores, how well-calibrated the group is, and which kinds of questions students ask the patient. An anonymized CSV export (student codes, scores, confidence, question styles; no names, emails or answer texts) supports research on the pilot.
 - **Safety.** The model sees dialogue history from the database, not from the browser; replies are checked for leaks of hidden details; AI calls are rate-limited per user.
 - **User suggestions.** Signed-in users with an email can send ideas, bug reports or case suggestions from any page; they are stored in the database with the author's email, and the admin marks them as handled.
 - **Demo mode.** With `DEMO_ENABLED=true`, visitors can try the trainer as a student without signing up.
@@ -55,7 +55,8 @@ Every push runs GitHub Actions:
 - **Backend:** `cargo test` (unit and API tests) and `cargo clippy -D warnings`.
 - **Frontend:** ESLint, TypeScript, unit tests and a production build.
 - **End-to-end:** the real Rust API and Next.js server start together; scripted tests cover sign-in and access control, then a full student journey: a teacher publishes a case, a demo student talks to the patient, gets a supervisor's note and submits an analysis with a quote from the dialogue; a forged quote is rejected and teacher analytics update.
-- **Real browser:** Chromium opens the site at desktop and phone width, signs in with the demo button, and fails on JavaScript errors, hydration errors or horizontal scrolling on mobile.
+- **Real browser:** Chromium opens the site at desktop and phone width, signs in with the demo button, works through a case (asks the patient, marks a quote, requests the supervisor's note), and fails on JavaScript errors, hydration errors or horizontal scrolling on mobile.
+- **Accessibility:** axe-core audits 16 screens against WCAG 2 A/AA; serious or critical issues fail the build.
 
 Run locally: `cargo test` in `backend`; `npm test`, `npm run lint`, `npx tsc --noEmit` in `frontend`; with both servers running, `npm run test:auth` and `npm run test:e2e`.
 
