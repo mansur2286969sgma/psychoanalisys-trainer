@@ -1,8 +1,7 @@
-import {requireAuth} from "@/lib/authGuard";
+import {requireAuth,requireTeacher} from "@/lib/authGuard";
 import {redirect} from "next/navigation";
 export default async function TeacherLayout({children}:{children:React.ReactNode}){
-  const session=await requireAuth();
-  if(!session)redirect("/admin/login");
-  if(session.user.role!=="admin")redirect("/dashboard");
+  if(!await requireAuth())redirect("/admin/login");
+  if(!await requireTeacher())redirect("/dashboard");
   return children;
 }

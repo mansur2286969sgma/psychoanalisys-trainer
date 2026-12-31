@@ -1,7 +1,11 @@
 import {NextResponse} from "next/server";
 import bcrypt from "bcryptjs";
+import {clientAddress,countAttempt} from "@/lib/attempts";
+import {isForeignOrigin} from "@/lib/authGuard";
 import {prisma} from "@/lib/prisma";
 export async function POST(req:Request){
+  if(isForeignOrigin(req))return NextResponse.json({error:"Недопустимый источник запроса"},{status:403});
+  if(countAttempt(`register:${clientAddress(req.headers)}`,60*60*1000)>30)return NextResponse.json({error:"Слишком много регистраций с этого адреса. Попробуйте через час."},{status:429});
   let body;
   try{body=await req.json();}catch{return NextResponse.json({error:"Некорректные данные"},{status:400});}
   const email=typeof body?.email==="string"?body.email.trim().toLowerCase():"";

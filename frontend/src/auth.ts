@@ -2,7 +2,12 @@ import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import Google from "next-auth/providers/google";
 import bcrypt from "bcryptjs";
+import { clientAddress, countAttempt, recentAttempts } from "@/lib/attempts";
 import { prisma } from "@/lib/prisma";
+
+const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
+const DEMO_LIFETIME = 7 * DAY;
 
 type Role = "student" | "teacher" | "admin";
 
@@ -44,8 +49,11 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       id: "demo",
       name: "Demo",
       credentials: {},
-      authorize: async () => {
+      authorize: async (_, request) => {
         if (process.env.DEMO_ENABLED !== "true") return null;
+        // Лимит с запасом: у целой аудитории может быть один адрес.
+        if (countAttempt(`demo:${clientAddress(request.headers)}`, 60 * MINUTE) > 60) return null;
+        await prisma.user.deleteMany({ where: { email: { endsWith: "@demo.local" }, createdAt: { lt: new Date(Date.now() - DEMO_LIFETIME) } } });
         const email = `demo-${crypto.randomUUID().slice(0, 12)}@demo.local`;
         const user = await prisma.user.create({ data: { email, name: "Demo student", role: "student" } });
         return { id: user.id, email: user.email, name: user.name ?? undefined, role: "student", authProvider: "credentials" };
@@ -53,18 +61,21 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
     }),
     Credentials({
       credentials: { email: {}, password: {}, admin: {} },
-      authorize: async (credentials) => {
+      authorize: async (credentials, request) => {
         if (typeof credentials?.email !== "string" || typeof credentials?.password !== "string") return null;
         const identifier = credentials.email.trim().toLowerCase();
+        const failures = `login:${identifier}:${clientAddress(request.headers)}`;
+        if (recentAttempts(failures, 15 * MINUTE).length >= 10) return null;
+        const reject = () => { countAttempt(failures, 15 * MINUTE); return null; };
         const adminMode = credentials.admin === "true";
         const configuredLogin = (process.env.ADMIN_LOGIN ?? "admin").toLowerCase();
         const email =
           adminMode && identifier === configuredLogin ? (process.env.ADMIN_EMAIL ?? "admin@aisana.local") : identifier;
         const user = await prisma.user.findUnique({ where: { email } });
-        if (!user || !user.passwordHash || credentials.password.length > 128) return null;
+        if (!user || !user.passwordHash || credentials.password.length > 128) return reject();
         const isStaff = user.role === "admin" || user.role === "teacher";
-        if (adminMode !== isStaff) return null;
-        if (!(await bcrypt.compare(credentials.password, user.passwordHash))) return null;
+        if (adminMode !== isStaff) return reject();
+        if (!(await bcrypt.compare(credentials.password, user.passwordHash))) return reject();
         return { id: user.id, email: user.email, name: user.name ?? undefined, role: normalizeRole(user.role), authProvider: "credentials" };
       },
     }),
