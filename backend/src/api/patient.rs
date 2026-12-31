@@ -164,10 +164,10 @@ pub(super) fn dialogue(
     state: PatientStateValues,
     moment: Option<Moment>,
 ) -> Vec<Message> {
-    let mut messages: Vec<Message> = stored[stored.len().saturating_sub(40)..]
-        .chunks_exact(2)
-        .flat_map(|pair| {
-            let (asked, answered) = (&pair[0], &pair[1]);
+    let (exchanges, _) = stored[stored.len().saturating_sub(40)..].as_chunks::<2>();
+    let mut messages: Vec<Message> = exchanges
+        .iter()
+        .flat_map(|[asked, answered]| {
             let kind = asked.question_type.as_deref().unwrap_or("closed");
             [
                 Message { role: "user", content: asked.content.trim().to_owned() },
