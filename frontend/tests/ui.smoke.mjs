@@ -14,6 +14,8 @@ let audited = 0;
 const a11y = new Map(); // правило axe → { impact, help, pages }
 
 async function audit(page, label) {
+  // Во время плавного появления страницы текст полупрозрачный: ждём конца анимаций.
+  await page.evaluate(() => Promise.all(document.getAnimations().filter(a => a.effect?.getTiming().iterations !== Infinity).map(a => a.finished.catch(() => {}))));
   const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
   for (const v of violations) {
     const entry = a11y.get(v.id) ?? { impact: v.impact, help: v.help, pages: new Set(), targets: new Set() };
