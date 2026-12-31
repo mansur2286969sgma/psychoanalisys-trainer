@@ -39,7 +39,7 @@ impl LocalProvider {
     async fn slot(&self) -> anyhow::Result<SemaphorePermit<'_>> {
         tokio::time::timeout(Duration::from_secs(60), self.slot.acquire())
             .await
-            .context("Модель занята. Дождитесь завершения текущего кейса и повторите запрос.")?
+            .context("Модель занята другим запросом. Повторите через минуту.")?
             .context("Модель остановлена")
     }
 
@@ -97,7 +97,7 @@ impl LocalProvider {
             last["done_reason"] != "length",
             "Ответ модели обрезан. Повторите генерацию с более короткой темой."
         );
-        ensure!(!text.trim().is_empty(), "Локальная модель вернула пустой ответ");
+        ensure!(!text.trim().is_empty(), "ИИ вернул пустой ответ. Повторите запрос.");
         Ok(text)
     }
 }
@@ -184,7 +184,7 @@ impl AiProvider for LocalProvider {
         let _permit = self
             .slot
             .try_acquire()
-            .context("Модель занята. Дождитесь завершения текущего кейса и повторите запрос.")?;
+            .context("Модель занята другим запросом. Повторите через минуту.")?;
         let draft = self.chat(system, user, case_schema(), 0.65, 3500, &mut |_| {}).await?;
         let editor_system = format!("{system}\n\n{}", include_str!("../../prompts/reviewer.md"));
         let editor_user = format!(

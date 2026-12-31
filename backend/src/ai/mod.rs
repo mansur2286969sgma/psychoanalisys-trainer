@@ -171,7 +171,7 @@ pub async fn freud_answer(
     let system_prompt = with_language(include_str!("../../prompts/freud-reader.md"), lang);
     let raw = provider.complete(&system_prompt, user_prompt).await?;
     let text = raw.rsplit("</think>").next().unwrap_or(&raw).trim();
-    anyhow::ensure!(!text.is_empty(), "ИИ не вернул ответ");
+    anyhow::ensure!(!text.is_empty(), "ИИ вернул пустой ответ. Повторите запрос.");
     Ok(text.to_owned())
 }
 
@@ -184,7 +184,7 @@ pub async fn supervision_note(
     let system_prompt = with_language(include_str!("../../prompts/supervisor.md"), lang);
     let raw = provider.complete(&system_prompt, user_prompt).await?;
     let text = raw.rsplit("</think>").next().unwrap_or(&raw).trim();
-    anyhow::ensure!(!text.is_empty(), "ИИ не вернул записку супервизора");
+    anyhow::ensure!(!text.is_empty(), "ИИ вернул пустой ответ. Повторите запрос.");
     Ok(text.to_owned())
 }
 
@@ -204,7 +204,7 @@ pub async fn patient_reply(
         .complete_streaming(&system_prompt, user_prompt, on_text)
         .await?;
     let (reply, question_type) = crate::patient_state::parse_patient_llm_response(&content);
-    anyhow::ensure!(!reply.trim().is_empty(), "ИИ не вернул ответ пациента");
+    anyhow::ensure!(!reply.trim().is_empty(), "ИИ вернул пустой ответ. Повторите запрос.");
     Ok((reply, question_type))
 }
 
@@ -351,10 +351,9 @@ async fn parse_with_retry<T: DeserializeOwned>(
             Err(error) => last_error = Some(error),
         }
     }
-    Err(anyhow!(
-        "ИИ вернул некорректный JSON: {}",
-        last_error.unwrap()
-    ))
+    Err(last_error
+        .unwrap_or_else(|| anyhow!("нет ответа"))
+        .context("ИИ ответил не по форме. Повторите запрос."))
 }
 
 #[cfg(test)]
