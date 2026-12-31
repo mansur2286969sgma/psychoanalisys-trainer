@@ -5,7 +5,7 @@
 
 [![CI](https://github.com/mansur2286969sgma/psychoanalisys-trainer/actions/workflows/ci.yml/badge.svg)](https://github.com/mansur2286969sgma/psychoanalisys-trainer/actions/workflows/ci.yml)
 
-`v0.13.0-alpha` · Rust (Axum) + Next.js · English / Russian / Kazakh · [Changelog](CHANGELOG.md)
+`v0.14.0-alpha` · Rust (Axum) + Next.js · English / Russian / Kazakh · [Changelog](CHANGELOG.md)
 
 ## Why
 
@@ -192,6 +192,7 @@ Next.js проверяет сессию и актуальную роль в ба
 - `POST /api/cases/:id/patient-chat` — реплика пациенту в обычном диалоге, тело `{ "message" }`.
 - `POST /api/live-sessions` — начать живую консультацию `{ "caseId", "anxietyBefore" }`; `POST /api/live-sessions/:id/finish` — закончить `{ "anxietyAfter" }`; `GET /api/live-sessions` — прошедшие.
 - `POST /api/live-sessions/:id/say` — реплика в живой консультации. Ответ приходит построчно (NDJSON): `start` с трудным моментом, предложения `say` по мере готовности, затем `done` или `error`.
+- `GET /api/answers/unreviewed` — число ответов без проверки по кейсам, для преподавателя.
 - `GET /api/answers/mine` — история ответов вошедшего студента.
 - `GET /api/progress` — прогресс студента по концепциям.
 - `GET /api/health` — проверка доступности backend.
