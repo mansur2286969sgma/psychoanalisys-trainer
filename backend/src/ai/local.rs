@@ -29,9 +29,8 @@ impl LocalProvider {
             model,
             slot: Semaphore::new(1),
             gpu_layers: match std::env::var("OLLAMA_NUM_GPU").as_deref() {
-                Ok("auto") => None,
+                Ok("auto") | Err(_) => None,
                 Ok(value) => Some(value.parse().context("OLLAMA_NUM_GPU: число слоёв или auto")?),
-                Err(_) => Some(20),
             },
         })
     }

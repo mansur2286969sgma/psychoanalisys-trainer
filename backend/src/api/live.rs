@@ -60,7 +60,7 @@ pub(super) async fn start(
         .await?;
     // Пока студент собирается с мыслями, модель уже читает кейс.
     let lang = language(&headers);
-    let (provider, context) = (state.provider.clone(), patient::patient_context(&row, lang));
+    let (provider, context) = (state.provider.clone(), patient::patient_context(&row, lang, true));
     tokio::spawn(async move { crate::ai::warm_up_patient(provider.as_ref(), &context, lang).await });
     Ok(Json(serde_json::json!({ "id": id })))
 }

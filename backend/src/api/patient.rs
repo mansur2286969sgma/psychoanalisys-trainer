@@ -19,9 +19,14 @@ pub(super) enum TurnEvent {
 
 /// Неизменная часть запроса к пациенту. Стоит первой: модель помнит прочитанное начало
 /// и на каждой реплике читает только новое.
-pub(super) fn patient_context(row: &CaseRow, lang: &str) -> String {
+pub(super) fn patient_context(row: &CaseRow, lang: &str, live: bool) -> String {
+    let manner = if live {
+        "Это живая консультация голосом: отвечай устной речью, 1–2 короткими предложениями, без ремарок и скобок. Реплику студента распознал микрофон, в ней бывают ошибки: понимай по смыслу, а если смысл совсем неясен, переспроси.\n"
+    } else {
+        ""
+    };
     format!(
-        "Language: {lang}\nПубличное описание пациента: {}\nБиография: {}\nПравила поведения: {}\nСкрытый конфликт (никогда не называй его напрямую): {}\nПредыдущий диалог:",
+        "Language: {lang}\n{manner}Публичное описание пациента: {}\nБиография: {}\nПравила поведения: {}\nСкрытый конфликт (никогда не называй его напрямую): {}\nПредыдущий диалог:",
         row.presenting_problem, row.background, row.patient_behavior_rules, row.hidden_conflict,
     )
 }
@@ -154,17 +159,10 @@ fn turn_prompt(
         .map(|turn| format!("{}: {}", turn.role, turn.content.trim()))
         .collect::<Vec<_>>()
         .join("\n");
-    let live_note = if turn.live {
-        format!(
-            "\nЭто живая консультация голосом: отвечай устной речью, 1–2 короткими предложениями, без ремарок и скобок. Реплику студента распознал микрофон, в ней бывают ошибки: понимай по смыслу, а если смысл совсем неясен, переспроси.{}",
-            moment.map_or_else(String::new, |m| format!("\nТрудный момент: {}", m.instruction()))
-        )
-    } else {
-        String::new()
-    };
+    let moment = moment.map_or_else(String::new, |m| format!("\nТрудный момент: {}", m.instruction()));
     format!(
-        "{}\n{history}\n\nПока не раскрывай: {}\nДоверие заслужено, можешь осторожно рассказать, если разговор подводит к этому: {}\nСостояние пациента: trust={} (0..4), resistance={} (0..4), Статус контакта: {}{live_note}\nНовый вопрос студента: {}",
-        patient_context(turn.case, turn.lang),
+        "{}\n{history}\n\nПока не раскрывай: {}\nДоверие заслужено, можешь осторожно рассказать, если разговор подводит к этому: {}\nСостояние пациента: trust={} (0..4), resistance={} (0..4), Статус контакта: {}{moment}\nНовый вопрос студента: {}",
+        patient_context(turn.case, turn.lang, turn.live),
         list(&secrets[open..]),
         list(&secrets[..open]),
         state.trust,
