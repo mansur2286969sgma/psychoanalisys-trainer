@@ -183,24 +183,10 @@ pub struct ReviewRequest {
     pub score: Option<i64>,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct ChatTurn {
-    pub role: String,
-    pub content: String,
-}
-
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PatientChatRequest {
     pub message: String,
-    #[serde(default)]
-    pub history: Vec<ChatTurn>,
-    #[serde(default)]
-    pub question_type: Option<String>,
-    /// Живая консультация: устная речь и трудные моменты.
-    #[serde(default)]
-    pub live: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -284,9 +270,6 @@ pub struct PatientChatResponse {
     pub reply: String,
     pub state_label: String,
     pub point: TrajectoryPoint,
-    /// Трудный момент в этом ответе: silence, tears, anger, doubt.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub moment: Option<&'static str>,
     pub revealed: usize,
     pub hidden_total: usize,
 }

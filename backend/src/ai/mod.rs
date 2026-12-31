@@ -16,6 +16,9 @@ pub use local::LocalProvider;
 pub use mock::MockProvider;
 pub use real::RealProvider;
 
+/// Получает весь уже написанный моделью текст.
+pub type OnText<'a> = &'a mut (dyn for<'t> FnMut(&'t str) + Send);
+
 #[async_trait]
 pub trait AiProvider: Send + Sync {
     fn mode(&self) -> &'static str {
@@ -28,8 +31,35 @@ pub trait AiProvider: Send + Sync {
         self.complete(system, user).await
     }
     async fn complete(&self, system_prompt: &str, user_prompt: &str) -> anyhow::Result<String>;
+    /// То же, но `on_text` получает весь уже написанный текст по мере его появления.
+    async fn complete_streaming(
+        &self,
+        system: &str,
+        user: &str,
+        on_text: OnText<'_>,
+    ) -> anyhow::Result<String> {
+        let text = self.complete(system, user).await?;
+        on_text(&text);
+        Ok(text)
+    }
     /// Заранее загружает модель и начало запроса, чтобы первый ответ пришёл быстрее.
     async fn warm_up(&self, _system: &str, _user: &str) {}
+}
+
+/// Читает потоковый ответ построчно (NDJSON у Ollama, SSE у OpenAI-совместимых сервисов).
+async fn for_each_line(
+    mut response: reqwest::Response,
+    on_line: &mut (dyn FnMut(&str) -> anyhow::Result<()> + Send),
+) -> anyhow::Result<()> {
+    let mut buffer = Vec::new();
+    while let Some(chunk) = response.chunk().await? {
+        buffer.extend_from_slice(&chunk);
+        while let Some(end) = buffer.iter().position(|byte| *byte == b'\n') {
+            let line: Vec<u8> = buffer.drain(..=end).collect();
+            on_line(String::from_utf8_lossy(&line).trim())?;
+        }
+    }
+    on_line(String::from_utf8_lossy(&buffer).trim())
 }
 
 pub fn provider_from_env() -> anyhow::Result<Arc<dyn AiProvider>> {
@@ -50,7 +80,7 @@ pub fn provider_from_env() -> anyhow::Result<Arc<dyn AiProvider>> {
             api_key,
             env::var("AI_BASE_URL").unwrap_or_else(|_| "https://api.openai.com/v1".into()),
             env::var("AI_MODEL").unwrap_or_else(|_| "gpt-4o-mini".into()),
-        ))),
+        )?)),
         None => {
             tracing::info!("AI_API_KEY не задан, используется MockProvider");
             Ok(Arc::new(MockProvider))
@@ -167,9 +197,12 @@ pub async fn patient_reply(
     provider: &dyn AiProvider,
     user_prompt: &str,
     lang: &str,
+    on_text: OnText<'_>,
 ) -> anyhow::Result<(String, crate::patient_state::QuestionType)> {
     let system_prompt = with_language(include_str!("../../prompts/patient.md"), lang);
-    let content = provider.complete(&system_prompt, user_prompt).await?;
+    let content = provider
+        .complete_streaming(&system_prompt, user_prompt, on_text)
+        .await?;
     let (reply, question_type) = crate::patient_state::parse_patient_llm_response(&content);
     anyhow::ensure!(!reply.trim().is_empty(), "ИИ не вернул ответ пациента");
     Ok((reply, question_type))
@@ -310,7 +343,8 @@ async fn parse_with_retry<T: DeserializeOwned>(
         } else {
             provider.complete(system_prompt, &prompt).await?
         };
-        match serde_json::from_str(&content)
+        // Внешние модели часто оборачивают JSON в ```json … ```.
+        match serde_json::from_str(&crate::patient_state::strip_think_and_fences(&content))
             .with_context(|| "Ответ ИИ не соответствует ожидаемой JSON-схеме")
         {
             Ok(parsed) => return Ok(parsed),
@@ -349,9 +383,9 @@ mod language_tests {
 
     #[tokio::test]
     async fn language_rule_reaches_the_model() {
-        let (system, _) = patient_reply(&Echo, "Language: en", "en").await.unwrap();
+        let (system, _) = patient_reply(&Echo, "Language: en", "en", &mut |_| {}).await.unwrap();
         assert!(system.ends_with(language_rule("en")));
-        let (system, _) = patient_reply(&Echo, "Language: kk", "kk").await.unwrap();
+        let (system, _) = patient_reply(&Echo, "Language: kk", "kk", &mut |_| {}).await.unwrap();
         assert!(system.contains("қазақ тілінде"));
     }
 }

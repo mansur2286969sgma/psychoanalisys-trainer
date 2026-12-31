@@ -225,7 +225,7 @@ struct RawPatientLlmPayload {
     question_type: Option<String>,
 }
 
-fn strip_think_and_fences(raw: &str) -> String {
+pub(crate) fn strip_think_and_fences(raw: &str) -> String {
     let mut text = raw.to_owned();
     while let Some(start) = text.find("<think>") {
         if let Some(rel_end) = text[start..].find("</think>") {

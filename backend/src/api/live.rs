@@ -48,7 +48,7 @@ pub(super) async fn start(
         return Err(AppError::NotFound);
     }
     let student = student_id(&headers);
-    let session = new_patient_session(&state.pool, &request.case_id, &student).await?;
+    let session = patient::new_patient_session(&state.pool, &request.case_id, &student).await?;
     let id = Uuid::new_v4().to_string();
     sqlx::query("INSERT INTO live_sessions (id, case_id, student_id, patient_session_id, anxiety_before) VALUES (?, ?, ?, ?, ?)")
         .bind(&id)
@@ -60,9 +60,61 @@ pub(super) async fn start(
         .await?;
     // Пока студент собирается с мыслями, модель уже читает кейс.
     let lang = language(&headers);
-    let (provider, context) = (state.provider.clone(), patient_context(&row, lang));
+    let (provider, context) = (state.provider.clone(), patient::patient_context(&row, lang));
     tokio::spawn(async move { crate::ai::warm_up_patient(provider.as_ref(), &context, lang).await });
     Ok(Json(serde_json::json!({ "id": id })))
+}
+
+/// Реплика студента. Ответ идёт построчно (NDJSON): `start`, готовые предложения `say`, затем `done` или `error`.
+pub(super) async fn say(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Json(request): Json<PatientChatRequest>,
+) -> Result<Response, AppError> {
+    require_role(&headers, "student")?;
+    let message = patient::check_message(&request.message)?.to_owned();
+    let student = student_id(&headers);
+    let case_id: String = sqlx::query_scalar(
+        "SELECT l.case_id FROM live_sessions l JOIN patient_state p ON p.case_id=l.case_id AND p.student_id=l.student_id
+         WHERE l.id=? AND l.student_id=? AND l.finished_at IS NULL AND p.current_session_id=l.patient_session_id",
+    )
+    .bind(&id)
+    .bind(&student)
+    .fetch_optional(&state.pool)
+    .await?
+    .ok_or_else(|| AppError::BadRequest("Эта консультация уже закончена. Начните новую.".into()))?;
+    let row = load_case_row(&state.pool, &case_id).await?;
+    ai_budget(&state, &headers, "patient-chat", 40)?;
+    let lang = language(&headers);
+
+    let (sender, receiver) = tokio::sync::mpsc::unbounded_channel::<String>();
+    let line = |value: &serde_json::Value| format!("{value}\n");
+    // Отдельная задача: ход сохранится, даже если студент закрыл страницу, не дослушав.
+    tokio::spawn(async move {
+        let turn = patient::Turn { case: &row, student: &student, lang, message: &message, live: true };
+        let result = patient::take_turn(&state, turn, &mut |event| {
+            let _ = sender.send(line(&serde_json::json!(event)));
+        })
+        .await;
+        let last = match result {
+            Ok(done) => {
+                let mut value = serde_json::json!(done);
+                value["type"] = "done".into();
+                value
+            }
+            Err(error) => serde_json::json!({ "type": "error", "error": error.public_message() }),
+        };
+        let _ = sender.send(line(&last));
+    });
+    let lines = futures_util::stream::unfold(receiver, |mut receiver| async {
+        let next = receiver.recv().await?;
+        Some((Ok::<_, std::convert::Infallible>(next), receiver))
+    });
+    Ok(axum::response::IntoResponse::into_response((
+        [(axum::http::header::CONTENT_TYPE, "application/x-ndjson")],
+        axum::body::Body::from_stream(lines),
+    )))
 }
 
 pub(super) async fn finish(

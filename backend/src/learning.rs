@@ -103,11 +103,11 @@ fn has_text(value: &str) -> bool {
 pub fn validate_reasoning(reasoning: &Reasoning, public_len: usize) -> Result<(), AppError> {
     if reasoning.concept_ids.len() > 12
         || reasoning.observation_indices.len() > public_len
-        || reasoning.alternative.len() > 10000
-        || reasoning.question.len() > 10000
+        || reasoning.alternative.chars().count() > 10000
+        || reasoning.question.chars().count() > 10000
         || reasoning.confidence.is_some_and(|c| c > 100)
         || reasoning.dialogue_quotes.len() > 10
-        || reasoning.dialogue_quotes.iter().any(|q| q.trim().is_empty() || q.len() > 2000)
+        || reasoning.dialogue_quotes.iter().any(|q| q.trim().is_empty() || q.chars().count() > 2000)
         || reasoning
             .observation_indices
             .iter()

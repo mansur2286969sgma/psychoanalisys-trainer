@@ -15,18 +15,31 @@ pub enum AppError {
     #[error("Кейс не найден")]
     NotFound,
     #[error("{0}")]
-    Generation(String),
+    Generation(#[source] anyhow::Error),
     #[error("{0}")]
     Internal(#[from] anyhow::Error),
-    #[error("Ошибка базы данных: {0}")]
+    #[error("Внутренняя ошибка сервера. Попробуйте ещё раз.")]
     Database(#[from] sqlx::Error),
-    #[error("Ошибка обработки JSON")]
+    #[error("Внутренняя ошибка сервера. Попробуйте ещё раз.")]
     Json(#[from] serde_json::Error),
 }
 
 #[derive(Serialize)]
 struct ErrorBody {
     error: String,
+}
+
+impl AppError {
+    /// Текст для пользователя. Подробности серверных ошибок (адреса, SQL) остаются в журнале.
+    pub fn public_message(&self) -> String {
+        match self {
+            Self::Internal(error) | Self::Generation(error) => tracing::error!("{error:#}"),
+            Self::Database(error) => tracing::error!(%error, "Ошибка базы данных"),
+            Self::Json(error) => tracing::error!(%error, "Ошибка обработки JSON"),
+            _ => {}
+        }
+        self.to_string()
+    }
 }
 
 impl IntoResponse for AppError {
@@ -45,7 +58,7 @@ impl IntoResponse for AppError {
         (
             status,
             Json(ErrorBody {
-                error: self.to_string(),
+                error: self.public_message(),
             }),
         )
             .into_response()

@@ -1078,6 +1078,7 @@ dependencies = [
  "async-trait",
  "axum",
  "dotenvy",
+ "futures-util",
  "reqwest",
  "serde",
  "serde_json",

@@ -7,3 +7,4 @@ pub mod learning;
 pub mod models;
 pub mod patient_state;
 pub mod rate_limit;
+pub mod speech;

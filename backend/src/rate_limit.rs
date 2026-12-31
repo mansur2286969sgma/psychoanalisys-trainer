@@ -18,6 +18,10 @@ impl RateLimiter {
 
     fn allow_at(&self, key: &str, limit: usize, window: Duration, now: Instant) -> bool {
         let mut hits = self.hits.lock().unwrap_or_else(|e| e.into_inner());
+        // Временные демо-аккаунты не должны копиться в памяти вечно.
+        if hits.len() > 1000 {
+            hits.retain(|_, times| times.last().is_some_and(|t| now.duration_since(*t) < window));
+        }
         let recent = hits.entry(key.to_owned()).or_default();
         recent.retain(|t| now.duration_since(*t) < window);
         if recent.len() >= limit {
