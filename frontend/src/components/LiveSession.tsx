@@ -14,7 +14,7 @@ type Phase = "setup" | "live" | "after" | "review";
 
 const FIGURE_KEY = "aisana-patient-figure";
 const SILENCE_MS = 5000;
-const SEND_DELAY_MS = 1500;
+const SEND_DELAY_MS = 900;
 const QUIET_ROUNDS = 8; // сколько раз подряд снова слушать, если студент молчит (около минуты)
 const MOMENTS: Record<LiveMoment, { live: string; title: string; tip: string }> = {
   silence: { live: "Пациент молчит…", title: "Молчание", tip: "Пауза — часть консультации. Можно подождать или сказать: «Не торопитесь, я рядом»." },
@@ -176,8 +176,8 @@ export function LiveSession({ caseItem, past, onFinished, onBack }: { caseItem: 
         return;
       }
       const quiet = code === null || code === "no-speech";
-      if (quiet && handsFree && quietRounds < QUIET_ROUNDS && Date.now() < endsAt) { listen(quietRounds + 1); return; }
-      const message = code && recognitionError(code);
+      if (quiet && handsFree && quietRounds < QUIET_ROUNDS && Date.now() < endsAt) { sendTimer.current = setTimeout(() => { if (step.current === mine) listen(quietRounds + 1); }, 300); return; }
+      const message = recognitionError(code ?? "no-speech");
       if (message) setError(message);
     });
   }
@@ -280,7 +280,9 @@ export function LiveSession({ caseItem, past, onFinished, onBack }: { caseItem: 
       <div className="live-stage">
         <PatientFigure kind={figureKind} gender={caseItem.patientGender} age={caseItem.patientAge} mood={figure} speaking={status === "speaking"} />
         <p className="live-caption" aria-live="polite">{t(caption)}</p>
+        {microphone.level !== null && <div className="live-level" aria-hidden="true"><span style={{ width: `${Math.round(microphone.level * 100)}%` }} /></div>}
         {microphone.state === "listening" && <p className="live-heard">{microphone.heard || "…"}</p>}
+        {microphone.hint && <p className="live-hint" role="status">{t(microphone.hint)}</p>}
         {pending && <div className="live-pending">
           <p>«{pending}»</p>
           <div className="live-actions">

@@ -12,7 +12,7 @@ export type Recognition = {
   onresult: ((event: RecognitionEvent) => void) | null;
   onerror: ((event: { error: string }) => void) | null;
   onend: (() => void) | null;
-  onaudiostart: (() => void) | null;
+  onstart: (() => void) | null;
   start: (track?: MediaStreamTrack) => void;
   stop: () => void;
   abort: () => void;
@@ -30,16 +30,6 @@ export function createRecognition(locale: Locale): Recognition | null {
   return recognition;
 }
 
-/** Микрофон с подавлением шума и выравниванием громкости; null — браузер возьмёт микрофон сам. */
-export async function openMicrophone(): Promise<MediaStreamTrack | null> {
-  // На телефонах распознавание не принимает готовую дорожку, а занятый микрофон ему мешает.
-  if (/Android|iPhone|iPad/i.test(navigator.userAgent)) return null;
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-    return stream.getAudioTracks()[0] ?? null;
-  } catch { return null; }
-}
-
 export function recognizedText(event: RecognitionEvent): string {
   return Array.from(event.results, result => result[0]?.transcript ?? "").join(" ").replace(/\s+/g, " ").trim();
 }
@@ -49,6 +39,7 @@ export function recognitionError(code: string): string | null {
   if (code === "aborted") return null;
   if (code === "not-allowed" || code === "service-not-allowed") return "Нет доступа к микрофону. Разрешите его в адресной строке браузера или напечатайте реплику.";
   if (code === "audio-capture") return "Микрофон не найден. Подключите его или напечатайте реплику.";
+  if (code === "network") return "Служба распознавания браузера не отвечает. Откройте сайт в Chrome или напечатайте реплику.";
   if (code === "no-speech") return "Речь не слышна. Попробуйте ещё раз.";
   if (code === "language-not-supported") return "Браузер не распознаёт речь на этом языке. Напечатайте реплику или откройте сайт в Chrome.";
   return "Распознавание речи не сработало. Попробуйте ещё раз или напечатайте реплику.";

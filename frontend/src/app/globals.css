@@ -108,6 +108,9 @@
 .live-timer { margin: 0; font-size: 26px; font-variant-numeric: tabular-nums; }
 .live-timer.is-ending { color: #a8402c; }
 .live-stage { display: grid; min-height: 380px; align-content: center; justify-items: center; gap: 14px; padding: 24px; border-radius: 8px; background: #f4f7f2; text-align: center; }
+.live-level { width: min(260px, 70%); height: 6px; overflow: hidden; border-radius: 3px; background: #d5dfd3; }
+.live-level span { display: block; height: 100%; background: var(--forest); transition: width .1s linear; }
+.live-stage .live-hint { max-width: 460px; margin: 0; color: #873f32; font-size: 14px; }
 .patient-figure { --pf-dark: #1e5046; --pf-mid: #3b7a6b; --pf-light: #a9cbb8; width: auto; max-width: 100%; height: 220px; }
 .patient-figure[data-mood="silence"] { --pf-dark: #5d6f69; --pf-mid: #8b9c95; --pf-light: #cdd7d1; }
 .patient-figure[data-mood="tears"] { --pf-dark: #2d566b; --pf-mid: #4d7d96; --pf-light: #b9d3df; }
