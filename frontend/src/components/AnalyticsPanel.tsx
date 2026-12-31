@@ -36,7 +36,7 @@ export function AnalyticsPanel() {
     : t("Уверенность группы совпадает с оценками.");
 
   return <>
-  <section className="analytics-panel" aria-label={t("Аналитика группы")}>
+  <section id="analytics" className="analytics-panel" aria-label={t("Аналитика группы")}>
     <article>
       <p className="eyebrow">{t("ТОЧНОСТЬ ИИ-ОЦЕНКИ")}</p>
       {agreement.reviewed > 0 ? <>

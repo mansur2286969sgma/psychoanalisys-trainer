@@ -1,21 +1,24 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { formatDate } from "@/lib/dates";
 import { useLocale } from "@/lib/locale";
+import { fetchSuggestions, type Suggestion } from "@/lib/suggestions";
 
-type Suggestion = { id: string; email: string; kind: string; message: string; page: string | null; status: string; createdAt: string };
 const KIND_LABEL: Record<string, string> = { idea: "Идея или улучшение", bug: "Ошибка на сайте", case: "Предложение кейса" };
 
 /** Предложения пользователей для администратора: новые сверху, отметка «учтено». */
-export function SuggestionsPanel() {
+export function SuggestionsPanel({ open = false }: { open?: boolean }) {
   const { t, locale } = useLocale();
   const [items, setItems] = useState<Suggestion[] | null>(null);
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/feedback").then(r => r.ok ? r.json() : []).then(data => { if (!cancelled) setItems(data); }).catch(() => {});
+    fetchSuggestions().then(data => { if (!cancelled) setItems(data); }).catch(() => {});
     return () => { cancelled = true; };
   }, []);
+  const panel = useRef<HTMLDetailsElement>(null);
+  const ready = items !== null;
+  useEffect(() => { if (open && ready) panel.current?.scrollIntoView({ block: "start" }); }, [open, ready]);
   if (!items) return null;
   const fresh = items.filter(item => item.status === "new").length;
 
@@ -25,8 +28,8 @@ export function SuggestionsPanel() {
     if (response.ok) setItems(list => list?.map(other => other.id === item.id ? { ...other, status } : other) ?? null);
   }
 
-  return <details className="suggestions-panel">
-    <summary>{t("Предложения пользователей")}: {fresh} {t("новых")} / {items.length}</summary>
+  return <details ref={panel} className="suggestions-panel" open={open}>
+    <summary>{t("Предложения пользователей")} · {t("новых")}: {fresh} / {items.length}</summary>
     {items.length === 0 ? <p>{t("Пока нет сообщений.")}</p> : <ul>{items.map(item => <li key={item.id} className={item.status === "done" ? "is-done" : ""}>
       <p className="suggestion-meta"><strong>{t(KIND_LABEL[item.kind] ?? item.kind)}</strong> · {item.email} · {formatDate(item.createdAt, locale)}{item.page ? ` · ${item.page}` : ""}</p>
       <p>{item.message}</p>

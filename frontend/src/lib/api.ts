@@ -41,6 +41,8 @@ export type CaseItem = {
   concepts: Concept[];
   source: string;
   isPublished: boolean;
+  /** Кейс, который студент сгенерировал для себя. */
+  isPersonal: boolean;
   background?: string;
   hiddenConflict?: string;
   createdAt: string;
@@ -181,6 +183,7 @@ export const api = {
   getMyAnswers: () => get<HistoryItem[]>("/answers/mine"),
   getProgress: () => get<ProgressItem[]>("/progress"),
   getAnswers: (caseId: string) => get<Answer[]>(`/cases/${caseId}/answers`),
+  getUnreviewed: () => get<Record<string, number>>("/answers/unreviewed"),
   reviewAnswer: (answerId: string, comment: string, score: number | null) => post<Evaluation>(`/answers/${answerId}/review`, { comment, score }, "PUT"),
   getAnswerPatientChat: (answerId: string) => get<PatientMessage[]>(`/answers/${answerId}/patient-chat`),
   getAnswerHints: (answerId: string) => get<HintLogItem[]>(`/answers/${answerId}/hints`),

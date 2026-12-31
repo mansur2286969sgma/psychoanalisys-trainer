@@ -117,6 +117,16 @@ try {
     const teacher = await browser.newContext({ viewport });
     await staffLogin(teacher);
     await visit(teacher, viewport, "/teacher/dashboard", "ТОЧНОСТЬ ИИ-ОЦЕНКИ");
+    await visit(teacher, viewport, "/", "Что требует внимания");
+    // С главной — сразу к раскрытым непроверенным ответам.
+    const review = await teacher.newPage();
+    watch(review, `${viewport.name} review from home`);
+    await review.goto(base, { waitUntil: "networkidle" });
+    await review.getByRole("link", { name: "Проверить ответы" }).click();
+    await review.getByText("Проверка преподавателя").first().waitFor({ timeout: 15000 });
+    await audit(review, `${viewport.name} review from home`);
+    audited += 1;
+    await review.close();
     await teacher.close();
   }
 } finally {

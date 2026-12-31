@@ -13,7 +13,10 @@ import { api, type AdminActivity, type Answer, type CaseItem, type HintLogItem, 
 import { formatDateTime } from "@/lib/dates";
 import { useActiveRole } from "@/app/providers";
 
-export default function TeacherDashboard() {
+export type DashboardView = "unreviewed" | "drafts" | "suggestions";
+
+/** Кейсы и ответы студентов. `show` — с чем пришёл преподаватель с главной. */
+export function TeacherDashboard({ show }: { show?: DashboardView }) {
   const { t, locale } = useLocale();
   const { role } = useActiveRole();
   const { data: session } = useSession();
@@ -26,8 +29,10 @@ export default function TeacherDashboard() {
   const [activity, setActivity] = useState<AdminActivity | null>(null);
   const [showActivity, setShowActivity] = useState(false);
   const [loadingActivity, setLoadingActivity] = useState(false);
-  const [statusFilter, setStatusFilter] = useState<"all" | "published" | "draft">("all");
-  const [onlyUnreviewed, setOnlyUnreviewed] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<"all" | "published" | "draft">(show === "drafts" ? "draft" : "all");
+  const [onlyUnreviewed, setOnlyUnreviewed] = useState(show === "unreviewed");
+  const [unreviewed, setUnreviewed] = useState<Record<string, number>>({});
+  const [loading, setLoading] = useState(true);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editForm, setEditForm] = useState({ title: "", difficulty: "intermediate", presentingProblem: "", background: "", hiddenConflict: "" });
   const [savingEdit, setSavingEdit] = useState(false);
@@ -40,11 +45,20 @@ export default function TeacherDashboard() {
   useEffect(() => {
     if (role !== "teacher") return;
     let cancelled = false;
-    api.getCases()
-      .then((items) => { if (!cancelled) setCases(items); })
-      .catch((reason: Error) => { if (!cancelled) setError(reason.message); });
+    Promise.all([api.getCases(), api.getUnreviewed()])
+      .then(async ([items, counts]) => {
+        if (cancelled) return;
+        setCases(items); setUnreviewed(counts);
+        if (show !== "unreviewed") return;
+        // Пришли проверять: сразу раскрываем ответы первых кейсов.
+        const first = items.filter((item) => counts[item.id]).slice(0, 5);
+        const loaded = await Promise.all(first.map(async (item) => [item.id, await api.getAnswers(item.id)] as const));
+        if (!cancelled) setAnswers(Object.fromEntries(loaded));
+      })
+      .catch((reason: Error) => { if (!cancelled) setError(reason.message); })
+      .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [role]);
+  }, [role, show]);
 
   const togglePublish = async (id: string) => {
     const item = cases.find((candidate) => candidate.id === id);
@@ -164,7 +178,8 @@ export default function TeacherDashboard() {
   };
 
   const visibleCases = cases.filter((item) =>
-    statusFilter === "all" || (statusFilter === "published" ? item.isPublished : !item.isPublished)
+    (statusFilter === "all" || (statusFilter === "published" ? item.isPublished : !item.isPublished && !item.isPersonal))
+    && (!onlyUnreviewed || unreviewed[item.id] > 0 || item.id in answers)
   );
 
   return (
@@ -176,7 +191,7 @@ export default function TeacherDashboard() {
       </div>
 
       <AnalyticsPanel />
-      <SuggestionsPanel />
+      <SuggestionsPanel open={show === "suggestions"} />
 
       <div className="case-filters">
         <select aria-label={t("Статус публикации")} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as "all" | "published" | "draft")}>
@@ -200,7 +215,7 @@ export default function TeacherDashboard() {
             <div className="teacher-case-top">
               <div>
                 <p className="teacher-case-title">{c.title}</p>
-                <p className="teacher-case-meta">{t(c.difficulty)} · {c.source === "ai" ? t("Сгенерированный кейс") : t("Преподаватель")} · {c.concepts.map((concept) => t(concept.name)).join(", ") || t("без концепций")}</p>
+                <p className="teacher-case-meta">{t(c.difficulty)} · {c.isPersonal ? t("Личный кейс студента") : c.source === "ai" ? t("Сгенерированный кейс") : t("Преподаватель")} · {c.concepts.map((concept) => t(concept.name)).join(", ") || t("без концепций")}</p>
               </div>
               <div className="teacher-actions">
                 <button
@@ -213,7 +228,7 @@ export default function TeacherDashboard() {
                   {editingId === c.id ? t("Отмена") : t("Редактировать")}
                 </button>
                 <button onClick={() => toggleAnswers(c.id)}>
-                  {c.id in answers ? t("Скрыть ответы") : t("Ответы")}
+                  {c.id in answers ? t("Скрыть ответы") : t("Ответы")}{unreviewed[c.id] > 0 && ` · ${t("не проверено")}: ${unreviewed[c.id]}`}
                 </button>
                 <button type="button" onClick={() => removeCase(c)}>
                   {t("Удалить")}
@@ -278,7 +293,7 @@ export default function TeacherDashboard() {
                   </>
                 )}
                 <Feedback evaluation={answer.evaluation}/>
-                <ReviewEditor answer={answer} onSaved={evaluation=>setAnswers(current=>({...current,[c.id]:current[c.id].map(item=>item.id===answer.id?{...item,evaluation}:item)}))}/>
+                <ReviewEditor answer={answer} onSaved={evaluation=>{if(!answer.evaluation.teacherReview)setUnreviewed(current=>({...current,[c.id]:current[c.id]-1}));setAnswers(current=>({...current,[c.id]:current[c.id].map(item=>item.id===answer.id?{...item,evaluation}:item)}));}}/>
               </div>
             ))}
             {c.id in answers && caseAnswers?.length === 0 && (
@@ -287,7 +302,8 @@ export default function TeacherDashboard() {
           </article>
           );
         })}
-        {visibleCases.length === 0 && !error && <div className="empty-state"><h2>{t("Кейсов пока нет")}</h2><p>{t("Создайте или сгенерируйте первый черновик.")}</p><Link className="button-primary" href="/teacher/cases/new">{t("Создать кейс")}</Link></div>}
+        {visibleCases.length === 0 && cases.length > 0 && <p className="inline-notice">{t(onlyUnreviewed ? "Непроверенных ответов нет." : "По этим фильтрам ничего не найдено")}</p>}
+        {cases.length === 0 && !loading && !error && <div className="empty-state"><h2>{t("Кейсов пока нет")}</h2><p>{t("Создайте или сгенерируйте первый черновик.")}</p><Link className="button-primary" href="/teacher/cases/new">{t("Создать кейс")}</Link></div>}
       </div>
       {isGoogleAdmin && (
         <section className="expert-knowledge">

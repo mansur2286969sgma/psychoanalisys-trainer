@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
+import { HomeSections } from "@/components/HomeSections";
 import { api, type CaseItem, type HistoryItem } from "@/lib/api";
 import { finalScore, GAP_THRESHOLD } from "@/lib/calibration";
 import { DRAFT_STEPS, draftStep, emptyDraft, loadDraft } from "@/lib/draft";
@@ -49,10 +50,7 @@ export function StudentHome() {
     {error ? <p role="alert" className="error-panel">{t(error)}</p>
       : !data ? <div className="skeleton-list" aria-label={t("Загрузка кейсов")}><span /></div>
       : <div className="home-now"><NextStep userId={userId} {...data} /><LastScore answer={data.answers[0]} /></div>}
-    <h2 className="home-subtitle">{t("Все разделы")}</h2>
-    <nav className="home-sections" aria-label={t("Разделы тренажёра")}>{SECTIONS.map(([href, title, detail]) => <Link key={href} href={href}>
-      <span><strong>{t(title)}</strong><span>{t(detail)}</span></span><span aria-hidden="true">→</span>
-    </Link>)}</nav>
+    <HomeSections items={SECTIONS} />
     <p className="home-frame">{t("Все ситуации вымышлены. Гипотеза остаётся рабочим вопросом, а не диагнозом.")}</p>
   </div>;
 }

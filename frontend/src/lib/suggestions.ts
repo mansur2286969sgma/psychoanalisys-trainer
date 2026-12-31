@@ -3,6 +3,14 @@ export const SUGGESTION_KINDS = ["idea", "bug", "case"] as const;
 export type SuggestionKind = (typeof SUGGESTION_KINDS)[number];
 export const DAILY_LIMIT = 10;
 
+export type Suggestion = { id: string; email: string; kind: string; message: string; page: string | null; status: string; createdAt: string };
+
+export async function fetchSuggestions(): Promise<Suggestion[]> {
+  const response = await fetch("/api/feedback");
+  if (!response.ok) throw new Error(`Ошибка API (${response.status})`);
+  return response.json();
+}
+
 export type SuggestionInput = { kind: SuggestionKind; message: string; page: string | null };
 
 export function parseSuggestion(body: unknown): SuggestionInput | { error: string } {
