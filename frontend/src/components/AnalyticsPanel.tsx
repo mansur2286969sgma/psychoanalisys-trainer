@@ -21,9 +21,9 @@ export function AnalyticsPanel() {
   if (!data) return null;
 
   async function download() {
-    const response = await fetch("/api/backend/analytics/export", { headers: { "X-Language": "ru" } });
-    if (!response.ok) return;
-    const url = URL.createObjectURL(await response.blob());
+    const file = await api.exportAnalytics().catch(() => null);
+    if (!file) return;
+    const url = URL.createObjectURL(file);
     const link = Object.assign(document.createElement("a"), { href: url, download: "trainer-research-export.csv" });
     link.click();
     URL.revokeObjectURL(url);

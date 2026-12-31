@@ -3,34 +3,12 @@ import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import Link from "next/link";
 import { SessionReview } from "@/components/SessionReview";
-import { api, ApiError, type Answer, type CaseItem, type ChatTurn, type Concept, type LearningMaterial, type PatientMood, type Reasoning, type TrajectoryPoint } from "@/lib/api";
+import { api, ApiError, type Answer, type AssessmentMode, type CaseItem, type ChatTurn, type Concept, type LearningMaterial, type PatientMood, type TrajectoryPoint } from "@/lib/api";
 import { useLocale } from "@/lib/locale";
 import { rules } from "@/lib/expert";
+import { emptyDraft, loadDraft, removeDraft, saveDraft, type Draft } from "@/lib/draft";
 import Feedback from "./Feedback";
 
-type Draft = Reasoning & { hypothesis: string };
-const emptyDraft = (): Draft => ({ hypothesis:"",conceptIds:[],observationIndices:[],alternative:"",question:"",dialogueQuotes:[] });
-function readDraft(key: string): Draft {
-  if (typeof window === "undefined") return emptyDraft();
-  try { const item=JSON.parse(localStorage.getItem(key) ?? "null");
-    if (item && typeof item.hypothesis==="string" && typeof item.alternative==="string" && typeof item.question==="string"
-      && Array.isArray(item.conceptIds) && item.conceptIds.every((id: unknown)=>typeof id==="string")
-      && Array.isArray(item.observationIndices) && item.observationIndices.every((id: unknown)=>Number.isInteger(id))) return item;
-  } catch { /* Drafts are optional. */ }
-  return emptyDraft();
-}
-function readChat(key: string): ChatTurn[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const item = JSON.parse(localStorage.getItem(key) ?? "null");
-    if (Array.isArray(item) && item.every((t: unknown) =>
-      typeof t === "object" && t !== null &&
-      ((t as ChatTurn).role === "student" || (t as ChatTurn).role === "patient") &&
-      typeof (t as ChatTurn).content === "string"
-    )) return item;
-  } catch { /* Chat history is optional. */ }
-  return [];
-}
 export default function CasePractice({caseItem}: {caseItem:CaseItem}) {
   const {data:session}=useSession();
   const identity=session?.user.id ?? "demo-student";
@@ -38,9 +16,7 @@ export default function CasePractice({caseItem}: {caseItem:CaseItem}) {
 }
 function PracticeSession({caseItem,studentId}: {caseItem:CaseItem;studentId:string}) {
   const {t,locale}=useLocale();
-  const storageKey=`aisana-reasoning:${studentId}:${caseItem.id}`;
-  const chatStorageKey=`aisana-chat:${studentId}:${caseItem.id}`;
-  const [draft,setDraft]=useState<Draft>(()=>readDraft(storageKey));
+  const [draft,setDraft]=useState<Draft>(()=>loadDraft(studentId,caseItem.id)?.draft??emptyDraft());
   const [material,setMaterial]=useState<LearningMaterial|null>(null);
   const [concepts,setConcepts]=useState<Concept[]>([]);
   const [answer,setAnswer]=useState<Answer|null>(null);
@@ -51,27 +27,28 @@ function PracticeSession({caseItem,studentId}: {caseItem:CaseItem;studentId:stri
   const [socraticHint,setSocraticHint]=useState<{step:number;question:string}|null>(null);
   const [hintBusy,setHintBusy]=useState(false);
   const [staticFallback,setStaticFallback]=useState(0);
-  const [assessmentMode,setAssessmentMode]=useState<"learning"|"exam">("learning");
+  const [assessmentMode,setAssessmentMode]=useState<AssessmentMode>("learning");
   useEffect(()=>{
     let cancelled=false;
-    Promise.all([api.getLearning(caseItem.id,studentId),api.getConcepts("student")]).then(([learning,all])=>{
+    Promise.all([api.getLearning(caseItem.id),api.getConcepts()]).then(([learning,all])=>{
       if(!cancelled){setMaterial(learning);setConcepts(all);}
     }).catch(reason=>{if(!cancelled)setError(reason instanceof Error?reason.message:String(reason));});
     return ()=>{cancelled=true;};
-  },[caseItem.id,studentId]);
+  },[caseItem.id]);
   function update(change:Partial<Draft>) {
     const next={...draft,...change};setDraft(next);
-    try{localStorage.setItem(storageKey,JSON.stringify(next));setSaved(true);}catch{setSaved(false);}
+    setSaved(saveDraft(studentId,caseItem.id,next));
   }
-  function reset() { setDraft(emptyDraft());setAnswer(null);setSaved(false);try{localStorage.removeItem(storageKey);}catch{} }
+  function reset() { setDraft(emptyDraft());setAnswer(null);setSaved(false);removeDraft(studentId,caseItem.id); }
   async function submit(event:React.FormEvent) {
     event.preventDefault();setBusy(true);setError("");
     try {
       const {hypothesis,...rest}=draft;
       const reasoning={...rest,confidence:rest.confidence??50};
-      const result=await api.submitAnswer(caseItem.id,hypothesis,studentId,reasoning,assessmentMode);
+      const result=await api.submitAnswer(caseItem.id,hypothesis,reasoning,assessmentMode);
       setAnswer(result);
-      setMaterial(await api.getLearning(caseItem.id,studentId));
+      saveDraft(studentId,caseItem.id,draft,true);
+      setMaterial(await api.getLearning(caseItem.id));
     } catch(reason){setError(reason instanceof Error?reason.message:String(reason));}finally{setBusy(false);}
   }
   function download() {
@@ -121,7 +98,7 @@ function PracticeSession({caseItem,studentId}: {caseItem:CaseItem;studentId:stri
       <label><input type="radio" name="assessment-mode" checked={assessmentMode==="exam"} onChange={()=>{setAssessmentMode("exam");setSocraticHint(null);setStaticFallback(0);}}/><span><strong>{t("Экзаменационный")}</strong> — {t("строгий итоговый балл")}</span></label>
     </fieldset>
     {isExam&&<p className="inline-notice">{t("В экзаменационном режиме подсказки отключены.")}</p>}
-    <PatientChat caseId={caseItem.id} storageKey={chatStorageKey} assessmentMode={assessmentMode} marked={quotes} onToggleQuote={toggleQuote} />
+    <PatientChat caseId={caseItem.id} assessmentMode={assessmentMode} marked={quotes} onToggleQuote={toggleQuote} />
     {!isExam&&staticFallback>=1&&<aside className="learning-hint"><strong>{t("Сначала отделите факт от интерпретации.")}</strong><p>{t("Выберите цитату, предложите гипотезу, назовите альтернативу и вопрос, который поможет их различить.")}</p></aside>}
     {!isExam&&staticFallback>=2&&<aside className="learning-hint"><strong>{t("Связанные концепции")}</strong>{caseItem.concepts.map(concept=>{
       const rule=rules.find(item=>item.id===(lookup[concept.id]??concept.id));
@@ -149,9 +126,9 @@ function PracticeSession({caseItem,studentId}: {caseItem:CaseItem;studentId:stri
   </div>;
 }
 
-function PatientChat({caseId,storageKey,assessmentMode,marked,onToggleQuote}:{caseId:string;storageKey:string;assessmentMode:"learning"|"exam";marked:string[];onToggleQuote:(text:string)=>void}) {
+function PatientChat({caseId,assessmentMode,marked,onToggleQuote}:{caseId:string;assessmentMode:AssessmentMode;marked:string[];onToggleQuote:(text:string)=>void}) {
   const {t}=useLocale();
-  const [history,setHistory]=useState<ChatTurn[]>(()=>readChat(storageKey));
+  const [history,setHistory]=useState<ChatTurn[]>([]);
   const [stateLabel,setStateLabel]=useState<PatientMood>("настороже");
   const [points,setPoints]=useState<TrajectoryPoint[]>([]);
   const [secrets,setSecrets]=useState({revealed:0,total:0});
@@ -166,28 +143,21 @@ function PatientChat({caseId,storageKey,assessmentMode,marked,onToggleQuote}:{ca
       setStateLabel(data.stateLabel);
       setPoints(data.trajectory??[]);
       setSecrets({revealed:data.revealed??0,total:data.hiddenTotal??0});
-      const loaded:ChatTurn[]=data.messages.map(item=>({role:item.role,content:item.content}));
-      setHistory(loaded);
-      try{
-        if(loaded.length>0)localStorage.setItem(storageKey,JSON.stringify(loaded));
-        else localStorage.removeItem(storageKey);
-      }catch{}
-    }).catch(()=>{/* Fallback to localStorage cache if offline. */});
+      setHistory(data.messages.map(item=>({role:item.role,content:item.content})));
+    }).catch(reason=>{if(!cancelled)setError(reason instanceof Error?reason.message:String(reason));});
     return ()=>{cancelled=true;};
-  },[caseId,storageKey]);
+  },[caseId]);
   async function ask(event:React.FormEvent) {
     event.preventDefault();
     const question=message.trim();
     if(!question||busy)return;
     setBusy(true);setError("");
     try {
-      const result=await api.patientChat(caseId,question,history.slice(-20));
-      const next:ChatTurn[]=[...history,{role:"student",content:question},{role:"patient",content:result.reply}];
-      setHistory(next);
+      const result=await api.patientChat(caseId,question);
+      setHistory(prev=>[...prev,{role:"student",content:question},{role:"patient",content:result.reply}]);
       setStateLabel(result.stateLabel);
       setPoints(prev=>[...prev,result.point]);
       setSecrets({revealed:result.revealed??0,total:result.hiddenTotal??0});
-      try{localStorage.setItem(storageKey,JSON.stringify(next));}catch{}
       setMessage("");
     } catch(reason) { setError(reason instanceof Error?reason.message:String(reason)); }
     finally { setBusy(false); }
@@ -208,7 +178,6 @@ function PatientChat({caseId,storageKey,assessmentMode,marked,onToggleQuote}:{ca
       setPoints([]);
       setNote("");
       setSecrets(prev=>({revealed:0,total:prev.total}));
-      try{localStorage.removeItem(storageKey);}catch{}
     } catch(reason) { setError(reason instanceof Error?reason.message:String(reason)); }
     finally { setBusy(false); }
   }

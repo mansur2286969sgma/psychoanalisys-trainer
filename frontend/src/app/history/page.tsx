@@ -4,26 +4,25 @@ import Feedback from "@/components/Feedback";
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { useSession } from "next-auth/react";
 import { api, type HistoryItem } from "@/lib/api";
+import { formatDate } from "@/lib/dates";
 import { finalScore, summarize } from "@/lib/calibration";
 import { ProgressChart } from "@/components/ProgressChart";
 
 export default function HistoryPage() {
   const { t, locale } = useLocale();
-  const { data: session } = useSession();
   const [items, setItems] = useState<HistoryItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   useEffect(() => {
     let cancelled = false;
-    api.getMyAnswers(session?.user.id)
+    api.getMyAnswers()
       .then((loadedItems) => { if (!cancelled) setItems(loadedItems); })
       .catch((reason: Error) => { if (!cancelled) setError(reason.message); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [session?.user.id]);
+  }, []);
 
   return (
     <div className="content-page">
@@ -32,7 +31,7 @@ export default function HistoryPage() {
         <h1>{t("Мои ответы")}</h1>
         <p>{t("Ваши гипотезы и обратная связь по вымышленным учебным кейсам.")}</p>
       </div>
-      {error && <p className="error-panel" role="alert">{error}</p>}
+      {error && <p className="error-panel" role="alert">{t(error)}</p>}
       {loading ? (
         <div className="skeleton-list" aria-label={t("Загрузка ответов")}><span /><span /><span /></div>
       ) : items.length === 0 && !error ? (
@@ -45,7 +44,7 @@ export default function HistoryPage() {
         <div className="record-list">
           {items.map((item) => (
             <article className="record-row" key={item.id}>
-              <div className="record-topline"><Link href={`/cases#${item.caseId}`}>{item.caseTitle}</Link><span>{new Date(item.createdAt).toLocaleDateString(locale)}</span></div>
+              <div className="record-topline"><Link href={`/cases#${item.caseId}`}>{item.caseTitle}</Link><span>{formatDate(item.createdAt, locale)}</span></div>
               <p className="record-hypothesis">{item.hypothesis}</p>
               <Feedback evaluation={item.evaluation}/>
             </article>

@@ -1,6 +1,10 @@
+import { readLines } from "./ndjson";
+
 const apiBaseUrl = "/api/backend";
 
-export type Role = "teacher" | "student";
+export type AssessmentMode = "learning" | "exam";
+export type GenerationMode = "templates" | "external" | "local";
+export type GenerationRequest = { topic: string; concept: string; difficulty: string };
 
 export type Concept = {
   id: string;
@@ -10,7 +14,7 @@ export type Concept = {
 };
 
 export type CaseInput = {
-  generationMode?: "templates" | "external" | "local";
+  generationMode?: GenerationMode;
   title: string;
   difficulty: string;
   patientAge: number | string;
@@ -43,7 +47,7 @@ export type CaseItem = {
 };
 
 export type Evaluation = {
-  assessmentMode?: "learning" | "exam";
+  assessmentMode?: AssessmentMode;
   method?: "terms-v1" | "structured-v1";
   rubric?: { id: string; points: number; maximum: number }[];
   reasoning?: Reasoning;
@@ -78,6 +82,8 @@ export type Analytics = {
 };
 export type LiveMoment = "silence" | "tears" | "anger" | "doubt";
 export type LiveSessionItem = { id: string; caseId: string; caseTitle: string; anxietyBefore: number; anxietyAfter: number; durationSeconds: number; questions: number; startedAt: string };
+export type LiveEvent = { type: "start"; moment?: LiveMoment } | { type: "say"; text: string };
+export type PatientReply = { reply: string; stateLabel: PatientMood; point: TrajectoryPoint; revealed: number; hiddenTotal: number };
 export type TrajectoryPoint = { questionType: string; trust: number; resistance: number };
 export type PatientChatHistory = { messages: PatientMessage[]; stateLabel: PatientMood; trajectory: TrajectoryPoint[]; revealed: number; hiddenTotal: number };
 export type AdminActivity = {
@@ -119,86 +125,66 @@ export type ProgressItem = {
   averageScore: number;
 };
 
-async function request<T>(path: string, role: Role, init: RequestInit = {}, studentId?: string): Promise<T> {
+async function send(path: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);
-  if (typeof window !== "undefined") {
-    headers.set("X-Language", window.localStorage.getItem("aisana-locale") ?? "ru");
-    const viewRole=window.localStorage.getItem("aisana-admin-view-role");
-    if(viewRole==="student"||viewRole==="teacher")headers.set("X-View-Role",viewRole);
-  }
-  if (init.body && !headers.has("Content-Type")) {
-    headers.set("Content-Type", "application/json");
-  }
-
-  // Role and student identity are derived from the session by the server, never from browser storage.
-  void role; void studentId;
+  headers.set("X-Language", window.localStorage.getItem("aisana-locale") ?? "ru");
+  // Только просьба показать сайт глазами студента: права сервер берёт из сессии.
+  const viewRole = window.localStorage.getItem("aisana-admin-view-role");
+  if (viewRole === "student" || viewRole === "teacher") headers.set("X-View-Role", viewRole);
+  if (init.body) headers.set("Content-Type", "application/json");
   const response = await fetch(`${apiBaseUrl}${path}`, { ...init, headers });
-  if (!response.ok) {
-    const payload = (await response.json().catch(() => null)) as { error?: string } | null;
-    throw new ApiError(payload?.error ?? `Ошибка API (${response.status})`, response.status);
-  }
-  return (await response.json()) as T;
+  if (response.ok) return response;
+  const payload = (await response.json().catch(() => null)) as { error?: string } | null;
+  // Наши 404 всегда с пояснением; пустой ответ значит, что backend не знает этого запроса.
+  const fallback = response.status === 404 ? "Запущен устаревший backend. Пересоберите его." : `Ошибка API (${response.status})`;
+  throw new ApiError(payload?.error ?? fallback, response.status);
 }
 
-async function requireCurrentBackend() {
-  const health = await request<{ version?: string }>("/health", "student", { cache: "no-store" });
-  if (health.version !== "trainer-1.3") throw new Error("Запущен устаревший backend. Перезапустите Rust API.");
+const get = async <T>(path: string, timeout?: number) =>
+  (await send(path, timeout ? { signal: AbortSignal.timeout(timeout) } : {})).json() as Promise<T>;
+const post = async <T>(path: string, body: unknown, method = "POST") =>
+  (await send(path, { method, body: JSON.stringify(body) })).json() as Promise<T>;
+
+/** Реплика в живой консультации: `onEvent` получает предложения пациента, пока ответ ещё пишется. */
+async function sayLive(sessionId: string, message: string, onEvent: (event: LiveEvent) => void): Promise<PatientReply> {
+  const response = await send(`/live-sessions/${sessionId}/say`, { method: "POST", body: JSON.stringify({ message }) });
+  let result: PatientReply | null = null;
+  for await (const event of readLines<LiveEvent | ({ type: "done" } & PatientReply) | { type: "error"; error: string }>(response)) {
+    if (event.type === "error") throw new ApiError(event.error, 500);
+    if (event.type === "done") result = event;
+    else onEvent(event);
+  }
+  if (!result) throw new ApiError("Связь прервалась. Повторите реплику.", 502);
+  return result;
 }
 
 export const api = {
-  getLearning: (caseId: string, studentId?: string) => request<LearningMaterial>(`/cases/${caseId}/learning`, "student", {}, studentId),
-  reviewAnswer: (answerId: string, comment: string, score: number | null) => request<Evaluation>(`/answers/${answerId}/review`, "teacher", { method: "PUT", body: JSON.stringify({comment,score}) }),
-  getHealth: () => request<{ version?: string; generationMode?: "templates" | "external" | "local"; modelName?: string; capabilities?: string[] }>("/health", "teacher", { signal: AbortSignal.timeout(8000) }),
-  getCases: (role: Role) => request<CaseItem[]>("/cases", role),
-  getConcepts: (role: Role) => request<Concept[]>("/concepts", role, { signal: AbortSignal.timeout(8000) }),
-  createCase: (data: CaseInput) => request<CaseItem>("/cases", "teacher", {
-    method: "POST",
-    body: JSON.stringify(data),
-  }),
-  updateCase: (id: string, data: Partial<CaseInput> & { isPublished?: boolean }) => request<CaseItem>(`/cases/${id}`, "teacher", {
-    method: "PUT",
-    body: JSON.stringify(data),
-  }),
-  deleteCase: (id: string) => request<{ deleted: boolean }>(`/cases/${id}`, "teacher", {
-    method: "DELETE",
-  }),
-  generateCase: async (data: { topic: string; concept: string; difficulty: string }) => { await requireCurrentBackend(); return request<CaseInput>("/cases/generate", "teacher", {
-    method: "POST",
-    body: JSON.stringify(data),
-  }); },
-  generatePracticeCase: async (data: { topic: string; concept: string; difficulty: string }) => {
-    const health = await api.getHealth();
-    if (!health.capabilities?.includes("personal-cases")) throw new Error("Генератор ещё не подключён. Запустите local-ai/start.ps1.");
-    return request<CaseItem>("/cases/practice", "student", {method:"POST",body:JSON.stringify(data)});
-  },
-  getRandomAiCase: () => request<CaseItem>("/cases/random-ai", "student"),
-  submitAnswer: async (caseId: string, hypothesis: string, studentId?: string, reasoning?: Reasoning, assessmentMode: "learning" | "exam" = "learning") => { await requireCurrentBackend(); return request<Answer>(`/cases/${caseId}/answers`, "student", {
-    method: "POST",
-    body: JSON.stringify({ hypothesis, reasoning, assessmentMode }),
-  }, studentId); },
-  patientChat: (caseId: string, message: string, history: ChatTurn[] = [], live = false) => request<{ reply: string; stateLabel: PatientMood; point: TrajectoryPoint; moment?: LiveMoment; revealed: number; hiddenTotal: number }>(`/cases/${caseId}/patient-chat`, "student", {
-    method: "POST", body: JSON.stringify({ message, history, live }),
-  }),
-  getPatientChatHistory: (caseId: string) => request<PatientChatHistory>(`/cases/${caseId}/patient-chat/history`, "student"),
-  resetPatientChat: (caseId: string, assessmentMode: "learning" | "exam" = "learning") => request<{ stateLabel: PatientMood; sessionId: number }>(`/cases/${caseId}/patient-chat/reset`, "student", {
-    method: "POST", body: JSON.stringify({ assessmentMode }),
-  }),
-  startLiveSession: (caseId: string, anxietyBefore: number) => request<{ id: string }>("/live-sessions", "student", {
-    method: "POST", body: JSON.stringify({ caseId, anxietyBefore }),
-  }),
-  finishLiveSession: (id: string, anxietyAfter: number) => request<{ ok: boolean }>(`/live-sessions/${id}/finish`, "student", {
-    method: "POST", body: JSON.stringify({ anxietyAfter }),
-  }),
-  getLiveSessions: () => request<LiveSessionItem[]>("/live-sessions", "student"),
-  getAnalytics: () => request<Analytics>("/analytics", "teacher"),
-  getSupervision: (caseId: string) => request<{ note: string }>(`/cases/${caseId}/patient-chat/supervision`, "student"),
-  getAnswerPatientChat: (answerId: string) => request<PatientMessage[]>(`/answers/${answerId}/patient-chat`, "teacher"),
-  requestHint: (caseId: string, step: number, draft: HintDraft, assessmentMode: "learning" | "exam" = "learning") => request<{ question: string }>(`/cases/${caseId}/hint`, "student", {
-    method: "POST", body: JSON.stringify({ step, draft, assessmentMode }),
-  }),
-  getAnswerHints: (answerId: string) => request<HintLogItem[]>(`/answers/${answerId}/hints`, "teacher"),
-  getAdminActivity: () => request<AdminActivity>("/admin/activity", "teacher"),
-  getAnswers: (caseId: string) => request<Answer[]>(`/cases/${caseId}/answers`, "teacher"),
-  getMyAnswers: (studentId?: string) => request<HistoryItem[]>("/answers/mine", "student", {}, studentId),
-  getProgress: (studentId?: string) => request<ProgressItem[]>("/progress", "student", {}, studentId),
+  getHealth: () => get<{ version?: string; generationMode?: GenerationMode; modelName?: string }>("/health", 8000),
+  getCases: () => get<CaseItem[]>("/cases"),
+  getConcepts: () => get<Concept[]>("/concepts", 8000),
+  createCase: (data: CaseInput) => post<CaseItem>("/cases", data),
+  updateCase: (id: string, data: Partial<CaseInput> & { isPublished?: boolean }) => post<CaseItem>(`/cases/${id}`, data, "PUT"),
+  deleteCase: async (id: string) => { await send(`/cases/${id}`, { method: "DELETE" }); },
+  generateCase: (data: GenerationRequest) => post<CaseInput>("/cases/generate", data),
+  generatePracticeCase: (data: GenerationRequest) => post<CaseItem>("/cases/practice", data),
+  getLearning: (caseId: string) => get<LearningMaterial>(`/cases/${caseId}/learning`),
+  submitAnswer: (caseId: string, hypothesis: string, reasoning: Reasoning, assessmentMode: AssessmentMode) => post<Answer>(`/cases/${caseId}/answers`, { hypothesis, reasoning, assessmentMode }),
+  requestHint: (caseId: string, step: number, draft: HintDraft, assessmentMode: AssessmentMode) => post<{ question: string }>(`/cases/${caseId}/hint`, { step, draft, assessmentMode }),
+  patientChat: (caseId: string, message: string) => post<PatientReply>(`/cases/${caseId}/patient-chat`, { message }),
+  getPatientChatHistory: (caseId: string) => get<PatientChatHistory>(`/cases/${caseId}/patient-chat/history`),
+  resetPatientChat: (caseId: string, assessmentMode: AssessmentMode) => post<{ stateLabel: PatientMood; sessionId: number }>(`/cases/${caseId}/patient-chat/reset`, { assessmentMode }),
+  getSupervision: (caseId: string) => get<{ note: string }>(`/cases/${caseId}/patient-chat/supervision`),
+  startLiveSession: (caseId: string, anxietyBefore: number) => post<{ id: string }>("/live-sessions", { caseId, anxietyBefore }),
+  sayLive,
+  finishLiveSession: (id: string, anxietyAfter: number) => post<{ ok: boolean }>(`/live-sessions/${id}/finish`, { anxietyAfter }),
+  getLiveSessions: () => get<LiveSessionItem[]>("/live-sessions"),
+  getMyAnswers: () => get<HistoryItem[]>("/answers/mine"),
+  getProgress: () => get<ProgressItem[]>("/progress"),
+  getAnswers: (caseId: string) => get<Answer[]>(`/cases/${caseId}/answers`),
+  reviewAnswer: (answerId: string, comment: string, score: number | null) => post<Evaluation>(`/answers/${answerId}/review`, { comment, score }, "PUT"),
+  getAnswerPatientChat: (answerId: string) => get<PatientMessage[]>(`/answers/${answerId}/patient-chat`),
+  getAnswerHints: (answerId: string) => get<HintLogItem[]>(`/answers/${answerId}/hints`),
+  getAnalytics: () => get<Analytics>("/analytics"),
+  exportAnalytics: async () => (await send("/analytics/export")).blob(),
+  getAdminActivity: () => get<AdminActivity>("/admin/activity"),
 };

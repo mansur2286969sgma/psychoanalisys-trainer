@@ -22,7 +22,7 @@ export default function CasesPage() {
 
   useEffect(() => {
     let cancelled = false;
-    api.getCases(role)
+    api.getCases()
       .then((items) => {
         if (cancelled) return;
         setCases(items);

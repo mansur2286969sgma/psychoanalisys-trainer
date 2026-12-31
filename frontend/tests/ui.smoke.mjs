@@ -63,7 +63,7 @@ try {
     await page.getByRole("button", { name: "Понятно" }).click();
     await page.getByText("КАК РАБОТАТЬ С ТРЕНАЖЁРОМ").waitFor({ state: "hidden" });
     await page.close();
-    for (const path of ["/dashboard", "/cases", "/history", "/expert", "/feedback", "/freud", "/session"]) await visit(student, viewport, path);
+    for (const path of ["/", "/dashboard", "/cases", "/history", "/expert", "/feedback", "/freud", "/session"]) await visit(student, viewport, path);
 
     // Самый сложный экран: открыть кейс, задать вопрос пациенту, отметить его ответ, запросить записку супервизора.
     const practice = await student.newPage();
@@ -81,6 +81,11 @@ try {
     const overflow = await practice.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     if (overflow > 1) problems.push(`${label}: page is ${overflow}px wider than the screen`);
     await audit(practice, label);
+    audited += 1;
+    // Отмеченная реплика — начатый разбор: главная предлагает его продолжить.
+    await practice.goto(base, { waitUntil: "networkidle" });
+    await practice.getByText("Незаконченный разбор").waitFor({ timeout: 15000 });
+    await audit(practice, `${viewport.name} home with a draft`);
     audited += 1;
     await practice.close();
 

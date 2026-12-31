@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { formatDate } from "@/lib/dates";
 import { useLocale } from "@/lib/locale";
 
 type Suggestion = { id: string; email: string; kind: string; message: string; page: string | null; status: string; createdAt: string };
@@ -27,7 +28,7 @@ export function SuggestionsPanel() {
   return <details className="suggestions-panel">
     <summary>{t("Предложения пользователей")}: {fresh} {t("новых")} / {items.length}</summary>
     {items.length === 0 ? <p>{t("Пока нет сообщений.")}</p> : <ul>{items.map(item => <li key={item.id} className={item.status === "done" ? "is-done" : ""}>
-      <p className="suggestion-meta"><strong>{t(KIND_LABEL[item.kind] ?? item.kind)}</strong> · {item.email} · {new Date(item.createdAt).toLocaleDateString(locale)}{item.page ? ` · ${item.page}` : ""}</p>
+      <p className="suggestion-meta"><strong>{t(KIND_LABEL[item.kind] ?? item.kind)}</strong> · {item.email} · {formatDate(item.createdAt, locale)}{item.page ? ` · ${item.page}` : ""}</p>
       <p>{item.message}</p>
       <button type="button" className="button-secondary" onClick={() => toggle(item)}>{t(item.status === "new" ? "Отметить учтённым" : "Вернуть в новые")}</button>
     </li>)}</ul>}

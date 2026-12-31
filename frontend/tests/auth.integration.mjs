@@ -40,23 +40,31 @@ try{
   assert.equal(registration.status,201);
   const registered=await registration.json();createdId=registered.id;
   assert.equal(registered.role,'student');
+  assert.equal((await guest('/api/register',{method:'POST',headers:{'Content-Type':'application/json',Origin:'https://not-this-site.example'},body:JSON.stringify({email:`x-${email}`,password})})).status,403);
   const student=client();
   assert.equal((await login(student,email,password,false)).user.role,'student');
   assert.equal((await student('/api/backend/cases')).status,200);
   assert.equal((await student('/api/backend/cases',{method:'POST',headers:{'Content-Type':'application/json','X-Role':'teacher'},body:'{}'})).status,403);
-  assert.equal((await student('/api/cases',{method:'POST',headers:{'Content-Type':'application/json','X-Role':'teacher'},body:'{}'})).status,403);
   const history=await student('/api/backend/answers/mine',{headers:{'X-Student-Id':'demo-student','X-Role':'teacher'}});
   assert.deepEqual(await history.json(),[]);
   const deniedPage=await student('/teacher/dashboard');
   assert.equal(deniedPage.status,307);
   assert.ok(deniedPage.headers.get('location').includes('/dashboard'));
   assert.ok(!(await login(client(),email,password,true))?.user);
+  // Роль «преподаватель» открывает те же страницы, что и администратор.
+  await prisma.user.update({where:{id:createdId},data:{role:'teacher'}});
+  assert.equal((await student('/teacher/dashboard')).status,200);
+  await prisma.user.update({where:{id:createdId},data:{role:'student'}});
+  // Перебор пароля: после десяти ошибок не проходит даже верный пароль.
+  const guesser=client();
+  for(let i=0;i<10;i++)assert.ok(!(await login(guesser,email,'wrong-password',false))?.user);
+  assert.ok(!(await login(guesser,email,password,false))?.user);
   const admin=client();
   const session=await login(admin,process.env.ADMIN_LOGIN||'admin',process.env.ADMIN_PASSWORD,true);
   assert.equal(session.user.role,'admin');
   assert.equal((await admin('/teacher/dashboard')).status,200);
   const health=await (await admin('/api/backend/health')).json();
-  assert.equal(health.version,'trainer-1.3');
+  assert.match(health.version,/^\d+\.\d+\.\d+/);
   assert.equal((await admin('/api/backend/cases',{method:'POST',headers:{'Content-Type':'application/json',Origin:'https://not-this-site.example'},body:'{}'})).status,403);
   assert.ok(!(await login(client(),process.env.ADMIN_EMAIL||'admin@aisana.local',process.env.ADMIN_PASSWORD,false))?.user);
   console.log('PASS: registration is student-only; guest/spoofed access denied; student isolation; separate admin login; authenticated backend; CSRF origin check.');

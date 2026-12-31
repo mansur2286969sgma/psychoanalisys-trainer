@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useActiveRole } from "@/app/providers";
 import { LiveSession } from "@/components/LiveSession";
 import { api, type CaseItem, type LiveSessionItem } from "@/lib/api";
+import { formatDate } from "@/lib/dates";
 import { useLocale } from "@/lib/locale";
 import { formatTime } from "@/lib/speech";
 
@@ -21,7 +22,7 @@ export function FirstSession({ initialCaseId }: { initialCaseId: string }) {
   useEffect(() => {
     if (role !== "student") return;
     let cancelled = false;
-    api.getCases("student").then(items => { if (!cancelled) setCases(items); }).catch((reason: Error) => { if (!cancelled) setError(reason.message); });
+    api.getCases().then(items => { if (!cancelled) setCases(items); }).catch((reason: Error) => { if (!cancelled) setError(reason.message); });
     loadPast();
     return () => { cancelled = true; };
   }, [role, loadPast]);
@@ -46,7 +47,7 @@ export function FirstSession({ initialCaseId }: { initialCaseId: string }) {
     {past.length > 0 && <section className="live-past">
       <h2>{t("Прошлые консультации")}</h2>
       <ul>{past.toReversed().slice(0, 10).map(item => <li key={item.id}>
-        <span>{new Date(`${item.startedAt.replace(" ", "T")}Z`).toLocaleDateString(locale)} · {item.caseTitle}</span>
+        <span>{formatDate(item.startedAt, locale)} · {item.caseTitle}</span>
         <span>{t("Тревога")}: <strong>{item.anxietyBefore} → {item.anxietyAfter}</strong> · {formatTime(item.durationSeconds)} · {t("реплик")}: {item.questions}</span>
       </li>)}</ul>
     </section>}

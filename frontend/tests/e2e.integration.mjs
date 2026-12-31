@@ -77,7 +77,7 @@ assert.ok(cases.some(c => c.id === caseId), "published case is visible to the st
 
 const chat = await json(await student(`/api/backend/cases/${caseId}/patient-chat`, {
   method: "POST",
-  body: JSON.stringify({ message: "Что вы чувствуете, когда думаете о переезде?", history: [] }),
+  body: JSON.stringify({ message: "Что вы чувствуете, когда думаете о переезде?" }),
 }));
 assert.ok(chat.reply.length > 0, "patient replies");
 assert.equal(chat.hiddenTotal, 1, "disclosure ladder knows the hidden detail");
@@ -117,9 +117,13 @@ assert.equal(mine.length, 1);
 const live = await json(await student("/api/backend/live-sessions", { method: "POST", body: JSON.stringify({ caseId, anxietyBefore: 8 }) }));
 let third;
 for (let i = 0; i < 3; i++) {
-  third = await json(await student(`/api/backend/cases/${caseId}/patient-chat`, { method: "POST", body: JSON.stringify({ message: "Что вы чувствуете?", live: true }) }));
+  const response = await student(`/api/backend/live-sessions/${live.id}/say`, { method: "POST", body: JSON.stringify({ message: "Что вы чувствуете?" }) });
+  assert.equal(response.status, 200);
+  third = (await response.text()).trim().split("\n").map(line => JSON.parse(line));
 }
-assert.ok(["silence", "tears", "anger", "doubt"].includes(third.moment), "third reply is a difficult moment");
+assert.ok(third.some(event => event.type === "say" && event.text), "patient speaks sentence by sentence");
+assert.equal(third.at(-1).type, "done");
+assert.ok(["silence", "tears", "anger", "doubt"].includes(third[0].moment), "third reply is a difficult moment");
 await json(await student(`/api/backend/live-sessions/${live.id}/finish`, { method: "POST", body: JSON.stringify({ anxietyAfter: 5 }) }));
 const sessions = await json(await student("/api/backend/live-sessions"));
 assert.deepEqual([sessions[0].anxietyBefore, sessions[0].anxietyAfter, sessions[0].questions], [8, 5, 3]);

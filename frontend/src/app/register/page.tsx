@@ -39,7 +39,7 @@ export default function RegisterPage() {
     <div className="auth-card">
       <h1>{t("Регистрация студента")}</h1>
       <p>{t("Регистрация доступна только студентам. Роль администратора назначается отдельно.")}</p>
-      <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+      <form onSubmit={handleSubmit}>
         <input
           type="email"
           aria-label="Email"
@@ -48,7 +48,6 @@ export default function RegisterPage() {
           placeholder="Email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          className="border rounded p-2"
           required
         />
         <input
@@ -60,7 +59,6 @@ export default function RegisterPage() {
           placeholder={t("Пароль")}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          className="border rounded p-2"
           required
         />
         <small>{t("Пароль — не менее 8 символов")}</small>

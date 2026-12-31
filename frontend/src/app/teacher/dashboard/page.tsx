@@ -10,10 +10,11 @@ import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import Link from "next/link";
 import { api, type AdminActivity, type Answer, type CaseItem, type HintLogItem, type PatientMessage } from "@/lib/api";
+import { formatDateTime } from "@/lib/dates";
 import { useActiveRole } from "@/app/providers";
 
 export default function TeacherDashboard() {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const { role } = useActiveRole();
   const { data: session } = useSession();
   const isGoogleAdmin = session?.user.role === "admin" && session?.user.authProvider === "google";
@@ -33,13 +34,13 @@ export default function TeacherDashboard() {
   const [error, setError] = useState("");
 
   const load = () => {
-    api.getCases("teacher").then(setCases).catch((reason: Error) => setError(reason.message));
+    api.getCases().then(setCases).catch((reason: Error) => setError(reason.message));
   };
 
   useEffect(() => {
     if (role !== "teacher") return;
     let cancelled = false;
-    api.getCases("teacher")
+    api.getCases()
       .then((items) => { if (!cancelled) setCases(items); })
       .catch((reason: Error) => { if (!cancelled) setError(reason.message); });
     return () => { cancelled = true; };
@@ -189,7 +190,7 @@ export default function TeacherDashboard() {
         </label>
       </div>
 
-      {error && <p role="alert" className="error-panel">{error}</p>}
+      {error && <p role="alert" className="error-panel">{t(error)}</p>}
 
       <div className="teacher-list">
         {visibleCases.map((c) => {
@@ -211,7 +212,7 @@ export default function TeacherDashboard() {
                 <button type="button" onClick={() => (editingId === c.id ? setEditingId(null) : startEdit(c))}>
                   {editingId === c.id ? t("Отмена") : t("Редактировать")}
                 </button>
-                <button onClick={() => toggleAnswers(c.id)} className="rounded border px-2 py-1 text-sm">
+                <button onClick={() => toggleAnswers(c.id)}>
                   {c.id in answers ? t("Скрыть ответы") : t("Ответы")}
                 </button>
                 <button type="button" onClick={() => removeCase(c)}>
@@ -304,7 +305,7 @@ export default function TeacherDashboard() {
                   <div className="record-row" key={item.id}>
                     <div className="record-topline">
                       <strong>{item.title}</strong>
-                      <span>{item.studentEmail || item.studentName || item.studentId} · {item.createdAt}</span>
+                      <span>{item.studentEmail || item.studentName || item.studentId} · {formatDateTime(item.createdAt, locale)}</span>
                     </div>
                   </div>
                 ))}
@@ -315,7 +316,7 @@ export default function TeacherDashboard() {
                   <div className="record-row" key={msg.id}>
                     <div className="record-topline">
                       <strong>{msg.caseTitle || msg.caseId} ({msg.role})</strong>
-                      <span>{msg.studentEmail || msg.studentName || msg.studentId} · {msg.createdAt}</span>
+                      <span>{msg.studentEmail || msg.studentName || msg.studentId} · {formatDateTime(msg.createdAt, locale)}</span>
                     </div>
                     <p className="record-hypothesis">{msg.text}</p>
                   </div>
@@ -327,7 +328,7 @@ export default function TeacherDashboard() {
                   <div className="record-row" key={ans.id}>
                     <div className="record-topline">
                       <strong>{ans.caseTitle || ans.caseId}</strong>
-                      <span>{ans.studentEmail || ans.studentName || ans.studentId} · {ans.createdAt}</span>
+                      <span>{ans.studentEmail || ans.studentName || ans.studentId} · {formatDateTime(ans.createdAt, locale)}</span>
                     </div>
                     <p className="record-hypothesis">{ans.hypothesis}</p>
                   </div>
@@ -339,7 +340,7 @@ export default function TeacherDashboard() {
                   <div className="record-row" key={st.id}>
                     <div className="record-topline">
                       <strong>{st.name || st.id}</strong>
-                      <span>{st.email || "—"} · {st.role} · {st.updatedAt}</span>
+                      <span>{st.email || "—"} · {st.role} · {formatDateTime(st.updatedAt, locale)}</span>
                     </div>
                   </div>
                 ))}

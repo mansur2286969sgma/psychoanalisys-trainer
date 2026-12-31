@@ -3,7 +3,8 @@ import { useLocale } from "@/lib/locale";
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { api, type CaseInput, type Concept } from "@/lib/api";
+import { api, type CaseInput, type Concept, type GenerationMode } from "@/lib/api";
+import { generationNote } from "@/lib/generation";
 import { useActiveRole } from "@/app/providers";
 
 export default function NewCasePage() {
@@ -16,7 +17,7 @@ export default function NewCasePage() {
   const [generationTopic, setGenerationTopic] = useState("");
   const [generationConcept, setGenerationConcept] = useState("");
   const [generating, setGenerating] = useState(false);
-  const [generationMode, setGenerationMode] = useState<string | null>(null);
+  const [generationMode, setGenerationMode] = useState<GenerationMode | "unavailable" | "">("");
   const [generated, setGenerated] = useState(false);
 
   const [form, setForm] = useState({
@@ -35,8 +36,8 @@ export default function NewCasePage() {
   });
 
   useEffect(() => {
-    api.getHealth().then(info => setGenerationMode(info.generationMode ?? "outdated")).catch(() => setGenerationMode("unavailable"));
-    api.getConcepts("teacher").then((items) => {
+    api.getHealth().then(info => setGenerationMode(info.generationMode ?? "unavailable")).catch(() => setGenerationMode("unavailable"));
+    api.getConcepts().then((items) => {
       setConcepts(items);
       setGenerationConcept((current) => current || items[0]?.id || "");
     }).catch((reason: Error) => setError(reason.message));
@@ -62,7 +63,7 @@ export default function NewCasePage() {
     setError("");
     try {
       const draft = await api.generateCase({ topic: generationTopic, concept: concept.id, difficulty: form.difficulty });
-      setGenerationMode(draft.generationMode ?? "outdated");
+      setGenerationMode(draft.generationMode ?? generationMode);
       setGenerated(true);
       setForm({
         title: draft.title,
@@ -100,7 +101,7 @@ export default function NewCasePage() {
     try {
       const payload: CaseInput = {
         ...form,
-        patientAge: Number(form.patientAge) || 0,
+        patientAge: Number(form.patientAge),
         patientBehaviorRules: toArray(form.patientBehaviorRules),
         forbiddenRevelations: toArray(form.forbiddenRevelations),
         evidence: toArray(form.evidence),
@@ -122,7 +123,7 @@ export default function NewCasePage() {
       <form onSubmit={handleSubmit}>
         <section className="form-section">
           <h2>{t("Генератор кейсов")}</h2>
-          <p className="inline-notice">{generationMode === "local" ? t("Локальная модель · кейсы по Фрейду на русском") : generationMode === "external" ? t("Генерация через подключённую модель") : generationMode === "templates" ? t("Шаблонная генерация без API-ключа. Тема задаёт заголовок; сюжет выбирается по концепции.") : generationMode === "outdated" ? t("Запущен устаревший backend. Перезапустите Rust API.") : generationMode === "unavailable" ? t("Backend недоступен. Запустите Rust API.") : t("Проверяем режим генерации…")}</p>
+          <p className="inline-notice">{t(generationNote(generationMode))}</p>
           <div className="generation-row">
             <input
               value={generationTopic}
@@ -152,6 +153,9 @@ export default function NewCasePage() {
           <input
             placeholder={t("Возраст пациента")}
             type="number"
+            required
+            min={16}
+            max={100}
             value={form.patientAge}
             onChange={(e) => handleChange("patientAge", e.target.value)}
           />

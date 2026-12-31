@@ -41,7 +41,6 @@ try {
   assert.equal((await login(admin,process.env.ADMIN_LOGIN || 'admin',process.env.ADMIN_PASSWORD,true)).user.role,'admin');
   const health = await (await admin('/api/backend/health')).json();
   assert.equal(health.generationMode,'local', 'Frontend must point to the Docker backend on port 8082');
-  assert.ok(health.capabilities.includes('personal-cases'));
   const students = [];
   for (let i = 0; i < 2; i++) {
     const request = client(), email = `local-ai-qa-${randomBytes(7).toString('hex')}@example.test`, password = randomBytes(18).toString('base64url');

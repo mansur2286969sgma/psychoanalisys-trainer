@@ -3,6 +3,7 @@ import AppFrame from "@/components/AppFrame";
 import "./globals.css";
 import { cookies } from "next/headers";
 import { LocaleProvider } from "@/lib/locale";
+import { requireAuth } from "@/lib/authGuard";
 
 export async function generateMetadata() {
   const locale = (await cookies()).get("aisana-locale")?.value;
@@ -25,7 +26,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang={locale} suppressHydrationWarning>
       <body>
-        <LocaleProvider initialLocale={locale}><Providers>
+        <LocaleProvider initialLocale={locale}><Providers session={await requireAuth()}>
           <AppFrame>{children}</AppFrame>
         </Providers></LocaleProvider>
       </body>
