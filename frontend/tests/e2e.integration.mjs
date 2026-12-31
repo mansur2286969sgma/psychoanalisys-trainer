@@ -113,6 +113,17 @@ assert.equal(forged.status, 400, "invented dialogue quote is rejected");
 const mine = await json(await student("/api/backend/answers/mine"));
 assert.equal(mine.length, 1);
 
+// Первая консультация: тревога до и после, трудный момент на третьей реплике.
+const live = await json(await student("/api/backend/live-sessions", { method: "POST", body: JSON.stringify({ caseId, anxietyBefore: 8 }) }));
+let third;
+for (let i = 0; i < 3; i++) {
+  third = await json(await student(`/api/backend/cases/${caseId}/patient-chat`, { method: "POST", body: JSON.stringify({ message: "Что вы чувствуете?", live: true }) }));
+}
+assert.ok(["silence", "tears", "anger", "doubt"].includes(third.moment), "third reply is a difficult moment");
+await json(await student(`/api/backend/live-sessions/${live.id}/finish`, { method: "POST", body: JSON.stringify({ anxietyAfter: 5 }) }));
+const sessions = await json(await student("/api/backend/live-sessions"));
+assert.deepEqual([sessions[0].anxietyBefore, sessions[0].anxietyAfter, sessions[0].questions], [8, 5, 3]);
+
 const analytics = await json(await teacher("/api/backend/analytics"));
 assert.ok(analytics.answers >= 1 && analytics.students >= 1, "teacher analytics counts the answer");
 assert.equal((await student("/api/backend/analytics")).status, 403, "students cannot read analytics");
@@ -150,7 +161,7 @@ if (process.env.E2E_EXPECT_LIBRARY === "1") {
 }
 assert.equal((await client()("/api/expert/ask", { method: "POST", body: JSON.stringify({ question: "сон" }) })).status, 401, "guests cannot ask");
 
-for (const page of ["/dashboard", "/cases", "/history", "/feedback", "/freud"]) {
+for (const page of ["/dashboard", "/cases", "/history", "/feedback", "/freud", "/session"]) {
   assert.equal((await student(page)).status, 200, `student page ${page} renders`);
 }
 assert.equal((await teacher("/teacher/dashboard")).status, 200, "teacher dashboard renders");

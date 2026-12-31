@@ -4,7 +4,7 @@ import {resolveViewRole} from "./viewRole";
 export async function backendProxy(request:Request,path:string[]) {
   const session=await requireAuth();
   if(!session)return Response.json({error:"Войдите в аккаунт"},{status:401});
-  if(!["health","concepts","cases","answers","progress","admin","analytics","freud"].includes(path[0])||path.some(segment=>segment==="."||segment===".."||segment.includes("/")||segment.includes("\\"))){
+  if(!["health","concepts","cases","answers","progress","admin","analytics","freud","live-sessions"].includes(path[0])||path.some(segment=>segment==="."||segment===".."||segment.includes("/")||segment.includes("\\"))){
     return Response.json({error:"Маршрут не найден"},{status:404});
   }
   if(isForeignOrigin(request))return Response.json({error:"Недопустимый источник запроса"},{status:403});
@@ -13,8 +13,9 @@ export async function backendProxy(request:Request,path:string[]) {
   const studentPatientChat=request.method==="POST"&&path[0]==="cases"&&((path.length===3&&path[2]==="patient-chat")||(path.length===4&&path[2]==="patient-chat"&&path[3]==="reset"));
   const studentHint=request.method==="POST"&&path.length===3&&path[0]==="cases"&&path[2]==="hint";
   const freudQuestion=request.method==="POST"&&path.length===2&&path[0]==="freud"&&path[1]==="answer";
+  const liveSession=request.method==="POST"&&path[0]==="live-sessions"&&(path.length===1||(path.length===3&&path[2]==="finish"));
   const isStaff = session.user.role === "admin" || session.user.role === "teacher";
-  if(!isStaff&&!["GET","HEAD"].includes(request.method)&&!studentAnswer&&!studentGeneration&&!studentPatientChat&&!studentHint&&!freudQuestion)return Response.json({error:"Доступ только для администратора"},{status:403});
+  if(!isStaff&&!["GET","HEAD"].includes(request.method)&&!studentAnswer&&!studentGeneration&&!studentPatientChat&&!studentHint&&!freudQuestion&&!liveSession)return Response.json({error:"Доступ только для администратора"},{status:403});
   const secret=process.env.BACKEND_SERVICE_TOKEN;
   if(!secret)return Response.json({error:"Сервер не настроен"},{status:503});
   const requestedViewRole=request.headers.get("x-view-role");

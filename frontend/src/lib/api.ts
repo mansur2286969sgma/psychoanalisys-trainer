@@ -76,6 +76,8 @@ export type Analytics = {
   calibratedAnswers: number;
   questionTypes: [string, number][];
 };
+export type LiveMoment = "silence" | "tears" | "anger" | "doubt";
+export type LiveSessionItem = { id: string; caseId: string; caseTitle: string; anxietyBefore: number; anxietyAfter: number; durationSeconds: number; questions: number; startedAt: string };
 export type TrajectoryPoint = { questionType: string; trust: number; resistance: number };
 export type PatientChatHistory = { messages: PatientMessage[]; stateLabel: PatientMood; trajectory: TrajectoryPoint[]; revealed: number; hiddenTotal: number };
 export type AdminActivity = {
@@ -174,13 +176,20 @@ export const api = {
     method: "POST",
     body: JSON.stringify({ hypothesis, reasoning, assessmentMode }),
   }, studentId); },
-  patientChat: (caseId: string, message: string, history: ChatTurn[] = []) => request<{ reply: string; stateLabel: PatientMood; point: TrajectoryPoint; revealed: number; hiddenTotal: number }>(`/cases/${caseId}/patient-chat`, "student", {
-    method: "POST", body: JSON.stringify({ message, history }),
+  patientChat: (caseId: string, message: string, history: ChatTurn[] = [], live = false) => request<{ reply: string; stateLabel: PatientMood; point: TrajectoryPoint; moment?: LiveMoment; revealed: number; hiddenTotal: number }>(`/cases/${caseId}/patient-chat`, "student", {
+    method: "POST", body: JSON.stringify({ message, history, live }),
   }),
   getPatientChatHistory: (caseId: string) => request<PatientChatHistory>(`/cases/${caseId}/patient-chat/history`, "student"),
   resetPatientChat: (caseId: string, assessmentMode: "learning" | "exam" = "learning") => request<{ stateLabel: PatientMood; sessionId: number }>(`/cases/${caseId}/patient-chat/reset`, "student", {
     method: "POST", body: JSON.stringify({ assessmentMode }),
   }),
+  startLiveSession: (caseId: string, anxietyBefore: number) => request<{ id: string }>("/live-sessions", "student", {
+    method: "POST", body: JSON.stringify({ caseId, anxietyBefore }),
+  }),
+  finishLiveSession: (id: string, anxietyAfter: number) => request<{ ok: boolean }>(`/live-sessions/${id}/finish`, "student", {
+    method: "POST", body: JSON.stringify({ anxietyAfter }),
+  }),
+  getLiveSessions: () => request<LiveSessionItem[]>("/live-sessions", "student"),
   getAnalytics: () => request<Analytics>("/analytics", "teacher"),
   getSupervision: (caseId: string) => request<{ note: string }>(`/cases/${caseId}/patient-chat/supervision`, "student"),
   getAnswerPatientChat: (answerId: string) => request<PatientMessage[]>(`/answers/${answerId}/patient-chat`, "teacher"),

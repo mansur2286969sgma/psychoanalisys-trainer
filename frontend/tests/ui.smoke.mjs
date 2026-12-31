@@ -63,7 +63,7 @@ try {
     await page.getByRole("button", { name: "Понятно" }).click();
     await page.getByText("КАК РАБОТАТЬ С ТРЕНАЖЁРОМ").waitFor({ state: "hidden" });
     await page.close();
-    for (const path of ["/dashboard", "/cases", "/history", "/expert", "/feedback", "/freud"]) await visit(student, viewport, path);
+    for (const path of ["/dashboard", "/cases", "/history", "/expert", "/feedback", "/freud", "/session"]) await visit(student, viewport, path);
 
     // Самый сложный экран: открыть кейс, задать вопрос пациенту, отметить его ответ, запросить записку супервизора.
     const practice = await student.newPage();
@@ -83,6 +83,30 @@ try {
     await audit(practice, label);
     audited += 1;
     await practice.close();
+
+    // Первая консультация текстом (в CI нет микрофона): до трудного момента и разбора.
+    const live = await student.newPage();
+    const liveLabel = `${viewport.name} first session`;
+    watch(live, liveLabel);
+    await live.goto(`${base}/session`, { waitUntil: "networkidle" });
+    await live.getByRole("button", { name: /E2E: трудное решение/ }).first().click();
+    await live.getByRole("button", { name: "Начать консультацию" }).click();
+    for (let i = 0; i < 3; i++) {
+      await live.getByRole("textbox", { name: "Реплика пациенту" }).fill("Что вы чувствуете?");
+      await live.getByRole("button", { name: "Сказать" }).click();
+      await live.getByText("Ваша очередь").waitFor({ state: "hidden", timeout: 5000 }).catch(() => {});
+      await live.getByText("Ваша очередь").waitFor({ timeout: 40000 });
+    }
+    await audit(live, liveLabel);
+    audited += 1;
+    await live.getByRole("button", { name: "Завершить консультацию" }).click();
+    await live.getByRole("button", { name: "Посмотреть разбор" }).click();
+    await live.getByRole("heading", { name: "Трудные моменты" }).waitFor({ timeout: 15000 });
+    const liveOverflow = await live.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    if (liveOverflow > 1) problems.push(`${liveLabel}: page is ${liveOverflow}px wider than the screen`);
+    await audit(live, `${liveLabel} review`);
+    audited += 1;
+    await live.close();
     await student.close();
 
     const teacher = await browser.newContext({ viewport });

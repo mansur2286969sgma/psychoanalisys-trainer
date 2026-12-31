@@ -11,6 +11,7 @@ import { localeNames } from "@/lib/locale";
 import type { Locale } from "@/lib/expert";
 
 const studentLinks = [
+  { href: "/session", label: "Консультация" },
   { href: "/cases", label: "Каталог" },
   { href: "/cases/random", label: "Генератор кейсов" },
   { href: "/history", label: "Мои ответы" },
@@ -35,6 +36,7 @@ const routeLabels: Record<string, string> = {
   "/admin/login":"Вход администратора",
   "/feedback": "Предложить идею",
   "/freud": "Тексты Фрейда",
+  "/session": "Первая консультация",
 };
 
 export default function AppFrame({ children }: { children: React.ReactNode }) {

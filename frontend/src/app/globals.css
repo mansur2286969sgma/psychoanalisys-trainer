@@ -95,6 +95,45 @@
 @media (max-width: 560px) { .freud-ask { grid-template-columns: 1fr; } }
 .analytics-export { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: -8px 0 20px; }
 .analytics-export small { color: #6b6b6b; }
+.live-session { display: grid; gap: 18px; padding: 24px; border: 1px solid var(--line); border-radius: 8px; background: white; }
+.live-session h2, .live-pick-title, .live-past h2 { margin: 0; font-family: Georgia, serif; font-size: 26px; font-weight: 500; line-height: 1.2; }
+.live-session h3 { margin: 0; font-family: Georgia, serif; font-size: 20px; font-weight: 500; }
+.live-session > p { margin: 0; }
+.live-length { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 0; padding: 0; border: 0; }
+.live-length legend { margin-bottom: 6px; }
+.live-length label, .live-check { display: inline-flex; min-height: 32px; align-items: center; gap: 8px; }
+.live-session input[type="radio"], .live-session input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--forest); }
+.live-rules { display: grid; gap: 6px; margin: 0; padding-left: 20px; list-style: disc; color: #52635e; font-size: 14px; }
+.live-top { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+.live-timer { margin: 0; font-size: 26px; font-variant-numeric: tabular-nums; }
+.live-timer.is-ending { color: #a8402c; }
+.live-stage { display: grid; min-height: 260px; align-content: center; justify-items: center; gap: 14px; padding: 24px; border-radius: 8px; background: #f4f7f2; text-align: center; }
+.live-pulse { width: 72px; height: 72px; border: 2px solid var(--forest); border-radius: 50%; background: var(--mint); }
+.live-stage[data-status="listening"] .live-pulse { background: var(--forest); animation: live-pulse 1.2s ease-in-out infinite; }
+.live-stage[data-status="speaking"] .live-pulse { border-color: #b4543f; background: var(--coral-pale); animation: live-pulse 1.6s ease-in-out infinite; }
+.live-stage[data-status="silence"] .live-pulse { border-color: #9aa8a2; background: #e6ebe6; }
+@keyframes live-pulse { 50% { transform: scale(1.12); } }
+.live-caption { margin: 0; color: #52635e; }
+.live-reply, .live-heard, .live-pending p { max-width: 620px; margin: 0; font-family: Georgia, serif; font-size: 21px; line-height: 1.45; }
+.live-heard { color: #52635e; }
+.live-pending { display: grid; justify-items: center; gap: 12px; }
+.live-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.live-mic { min-width: 170px; min-height: 52px; font-size: 16px; }
+.live-anxiety strong { margin-right: 6px; font-family: Georgia, serif; font-size: 34px; font-weight: 500; }
+.live-moments { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
+.live-moments li { padding-top: 12px; border-top: 1px solid var(--line); }
+.live-moments p { margin: 4px 0 0; }
+.live-tip { color: #52635e; font-size: 14px; }
+.live-transcript summary { min-height: 32px; cursor: pointer; font-weight: 600; }
+.live-pick { display: grid; gap: 10px; margin: 14px 0 0; padding: 0; list-style: none; }
+.live-pick button { display: grid; width: 100%; gap: 4px; padding: 16px 20px; border: 1px solid var(--line); border-radius: 6px; background: white; cursor: pointer; text-align: left; }
+.live-pick button:hover { border-color: #a9c4b2; background: #f7faf6; }
+.live-pick strong { font-family: Georgia, serif; font-size: 20px; font-weight: 500; }
+.live-pick span { color: #52635e; font-size: 14px; }
+.live-past { margin-top: 32px; }
+.live-past ul { margin: 12px 0 0; padding: 0; list-style: none; }
+.live-past li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 20px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; }
+@media (max-width: 560px) { .live-session { padding: 16px; } .live-stage { padding: 16px; } }
 .session-review { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: white; }
 .session-review summary { cursor: pointer; font-weight: 600; }
 .session-review svg { width: 100%; max-width: 480px; height: auto; display: block; margin: 8px 0 4px; }

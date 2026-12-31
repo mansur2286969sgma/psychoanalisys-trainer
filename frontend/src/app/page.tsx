@@ -14,10 +14,11 @@ export default function Home() {
         { number: "03", title: t("Каталог"), detail: t("Посмотреть опубликованные учебные кейсы"), href: "/cases", tone: "blue" },
       ]
     : [
-        { number: "01", title: t("Каталог кейсов"), detail: t("Выбрать ситуацию и сформулировать гипотезу"), href: "/cases", tone: "green" },
-        { number: "02", title: t("Генератор кейсов"), detail: t("Создать кейс по Фрейду"), href: "/cases/random", tone: "coral" },
-        { number: "03", title: t("Мои ответы"), detail: t("Вернуться к отправленным гипотезам и обратной связи"), href: "/history", tone: "blue" },
-        { number: "04", title: t("Прогресс"), detail: t("Сравнить попытки по психоаналитическим концепциям"), href: "/dashboard", tone: "gold" },
+        { number: "01", title: t("Первая консультация"), detail: t("Разговор с пациентом голосом и на время"), href: "/session", tone: "green" },
+        { number: "02", title: t("Каталог кейсов"), detail: t("Выбрать ситуацию и сформулировать гипотезу"), href: "/cases", tone: "green" },
+        { number: "03", title: t("Генератор кейсов"), detail: t("Создать кейс по Фрейду"), href: "/cases/random", tone: "coral" },
+        { number: "04", title: t("Мои ответы"), detail: t("Вернуться к отправленным гипотезам и обратной связи"), href: "/history", tone: "blue" },
+        { number: "05", title: t("Прогресс"), detail: t("Сравнить попытки по психоаналитическим концепциям"), href: "/dashboard", tone: "gold" },
       ];
 
   const sections = [{ number: "00", title: t("Экспертная система"), detail: t("База знаний Фрейда и объяснимый разбор"), href: "/expert", tone: "gold" }, ...roleSections];

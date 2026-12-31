@@ -23,7 +23,16 @@ export default function CasesPage() {
   useEffect(() => {
     let cancelled = false;
     api.getCases(role)
-      .then((items) => { if (!cancelled) setCases(items); })
+      .then((items) => {
+        if (cancelled) return;
+        setCases(items);
+        // Ссылка вида /cases#id открывает нужный кейс.
+        const linked = window.location.hash.slice(1);
+        if (items.some(item => item.id === linked)) {
+          setActiveCase(linked);
+          requestAnimationFrame(() => document.getElementById(linked)?.scrollIntoView());
+        }
+      })
       .catch((reason: Error) => { if (!cancelled) setError(reason.message); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
