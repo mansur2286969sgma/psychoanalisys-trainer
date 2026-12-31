@@ -717,6 +717,15 @@ async fn submit_answer(
     ))
 }
 
+/// Неизменная часть запроса к пациенту. Стоит первой: модель помнит прочитанное начало
+/// и на каждой реплике читает только новое.
+fn patient_context(row: &CaseRow, lang: &str) -> String {
+    format!(
+        "Language: {lang}\nПубличное описание пациента: {}\nБиография: {}\nПравила поведения: {}\nСкрытый конфликт (никогда не называй его напрямую): {}\nПредыдущий диалог:",
+        row.presenting_problem, row.background, row.patient_behavior_rules, row.hidden_conflict,
+    )
+}
+
 async fn patient_chat(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -771,26 +780,22 @@ async fn patient_chat(
         .flatten();
     let live_note = if request.live {
         format!(
-            "\nЭто живая консультация голосом: отвечай устной речью, 1–3 короткими предложениями, без ремарок и скобок.{}",
+            "\nЭто живая консультация голосом: отвечай устной речью, 1–2 короткими предложениями, без ремарок и скобок. Реплику студента распознал микрофон, в ней бывают ошибки: понимай по смыслу, а если смысл совсем неясен, переспроси.{}",
             moment.map_or_else(String::new, |m| format!("\nТрудный момент: {}", m.instruction()))
         )
     } else {
         String::new()
     };
     let prompt = format!(
-        "Language: {}\nПубличное описание пациента: {}\nБиография: {}\nПравила поведения: {}\nПока не раскрывай: {}\nДоверие заслужено, можешь осторожно рассказать, если разговор подводит к этому: {}\nСкрытый конфликт (никогда не называй его напрямую): {}\nСостояние пациента: trust={} (0..4), resistance={} (0..4), Статус контакта: {}{}\nПредыдущий диалог:\n{}\nНовый вопрос студента: {}",
-        language(&headers),
-        row.presenting_problem,
-        row.background,
-        row.patient_behavior_rules,
+        "{}\n{}\n\nПока не раскрывай: {}\nДоверие заслужено, можешь осторожно рассказать, если разговор подводит к этому: {}\nСостояние пациента: trust={} (0..4), resistance={} (0..4), Статус контакта: {}{}\nНовый вопрос студента: {}",
+        patient_context(&row, language(&headers)),
+        history,
         list(&secrets[open..]),
         list(&secrets[..open]),
-        row.hidden_conflict,
         current_state.trust,
         current_state.resistance,
         mood_before,
         live_note,
-        history,
         message,
     );
     let (mut reply, detected_qtype) = patient_reply(state.provider.as_ref(), &prompt, language(&headers))

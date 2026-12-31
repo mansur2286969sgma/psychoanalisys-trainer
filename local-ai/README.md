@@ -38,6 +38,23 @@ npm run dev
 Повторный запуск без пересборки: `local-ai/start.ps1 -SkipBuild`.
 Остановка модели и Docker API: `local-ai/stop.ps1`. Модель и база при этом сохраняются.
 
+## Скорость
+
+В журнале видно, на что уходит время каждого ответа:
+
+```powershell
+docker compose -f compose.local-ai.yml logs backend --tail 20
+```
+
+По умолчанию на видеокарте 20 слоёв из 37. Если видеопамяти хватает, пусть Ollama решит сама:
+
+```powershell
+$env:OLLAMA_NUM_GPU = "auto"
+docker compose -f compose.local-ai.yml up -d backend
+```
+
+При ошибке нехватки памяти верните `20`. Другую скачанную модель так же задаёт `OLLAMA_MODEL`.
+
 ## Как это работает на сайте
 
 Студент выбирает тему, концепцию и сложность и нажимает «Сгенерировать новый кейс».

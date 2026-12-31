@@ -58,6 +58,10 @@ pub(super) async fn start(
         .bind(request.anxiety_before)
         .execute(&state.pool)
         .await?;
+    // Пока студент собирается с мыслями, модель уже читает кейс.
+    let lang = language(&headers);
+    let (provider, context) = (state.provider.clone(), patient_context(&row, lang));
+    tokio::spawn(async move { crate::ai::warm_up_patient(provider.as_ref(), &context, lang).await });
     Ok(Json(serde_json::json!({ "id": id })))
 }
 

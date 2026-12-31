@@ -28,6 +28,8 @@ pub trait AiProvider: Send + Sync {
         self.complete(system, user).await
     }
     async fn complete(&self, system_prompt: &str, user_prompt: &str) -> anyhow::Result<String>;
+    /// Заранее загружает модель и начало запроса, чтобы первый ответ пришёл быстрее.
+    async fn warm_up(&self, _system: &str, _user: &str) {}
 }
 
 pub fn provider_from_env() -> anyhow::Result<Arc<dyn AiProvider>> {
@@ -154,6 +156,11 @@ pub async fn supervision_note(
     let text = raw.rsplit("</think>").next().unwrap_or(&raw).trim();
     anyhow::ensure!(!text.is_empty(), "ИИ не вернул записку супервизора");
     Ok(text.to_owned())
+}
+
+pub async fn warm_up_patient(provider: &dyn AiProvider, context: &str, lang: &str) {
+    let system_prompt = with_language(include_str!("../../prompts/patient.md"), lang);
+    provider.warm_up(&system_prompt, context).await;
 }
 
 pub async fn patient_reply(
