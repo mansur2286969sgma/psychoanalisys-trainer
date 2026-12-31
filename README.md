@@ -5,7 +5,7 @@
 
 [![CI](https://github.com/mansur2286969sgma/psychoanalisys-trainer/actions/workflows/ci.yml/badge.svg)](https://github.com/mansur2286969sgma/psychoanalisys-trainer/actions/workflows/ci.yml)
 
-`v0.10.0-alpha` · Rust (Axum) + Next.js · English / Russian / Kazakh · [Changelog](CHANGELOG.md)
+`v0.11.0-alpha` · Rust (Axum) + Next.js · English / Russian / Kazakh · [Changelog](CHANGELOG.md)
 
 ## Why
 
@@ -14,6 +14,7 @@ Psychology students analyse only a few cases per semester, and early interpretat
 ## Features
 
 - **Virtual patient with a state.** Trust and resistance change with the student's questions: open and empathic questions build trust, leading or rude ones raise resistance.
+- **First session rehearsal.** A timed live conversation by voice (browser speech recognition and synthesis, with typing as a fallback). The patient may fall silent, cry, get angry or doubt the student; afterwards the student sees how they handled each difficult moment and how their self-rated anxiety changed.
 - **Disclosure ladder.** Hidden details of the patient's story are shared only after the student earns enough trust.
 - **Session review and supervisor's note.** After the interview, a chart shows how trust and resistance changed after each question, and a short supervisor's note says what helped, which question shut the patient down and what to try next.
 - **Five-step analysis.** Concepts → quotations → hypothesis → alternative explanation → distinguishing question. Quotations can come from the case text or be marked directly in the dialogue with the patient.
