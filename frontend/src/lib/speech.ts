@@ -86,25 +86,39 @@ export function spokenSentences(reply: string): string[] {
 // Темп и высота голоса в трудные моменты.
 const MANNER: Record<string, [rate: number, pitch: number]> = { silence: [0.8, 0.95], tears: [0.8, 1.1], anger: [1.1, 0.95], doubt: [0.9, 1] };
 
-/** Произносит реплику; завершается, когда речь закончилась, прервана или голоса нет. */
-export async function speak(reply: string, locale: Locale, gender: string, mood?: string): Promise<void> {
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-  const voice = pickVoice(window.speechSynthesis.getVoices(), locale, gender);
-  if (!voice) return;
-  window.speechSynthesis.cancel();
-  const sentences = spokenSentences(reply);
-  // Иногда браузер не сообщает, что речь закончилась: не ждём дольше разумного.
-  const limit = new Promise<void>(resolve => setTimeout(resolve, 4000 + sentences.join(" ").length * 150));
-  const spoken = Promise.all(sentences.map(sentence => new Promise<void>(resolve => {
-    const utterance = new SpeechSynthesisUtterance(sentence);
-    utterance.voice = voice;
-    utterance.lang = voice.lang;
-    [utterance.rate, utterance.pitch] = MANNER[mood ?? ""] ?? [0.95, 1];
-    utterance.onend = () => resolve();
-    utterance.onerror = () => resolve();
-    window.speechSynthesis.speak(utterance);
-  })));
-  await Promise.race([spoken, limit]);
+export type Speaker = { say: (text: string, mood?: string) => void; finished: () => Promise<unknown> };
+
+/** Готовит голос пациента: предложения можно добавлять по мере поступления. null — голоса для языка нет. */
+export function startSpeaking(locale: Locale, gender: string): Speaker | null {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return null;
+  const synthesis = window.speechSynthesis;
+  const voice = pickVoice(synthesis.getVoices(), locale, gender);
+  if (!voice) return null;
+  synthesis.cancel();
+  // Ссылки на фразы нужны до конца речи: иначе Chrome удаляет их и не сообщает об окончании.
+  const queue: { utterance: SpeechSynthesisUtterance; ended: Promise<void> }[] = [];
+  return {
+    say(text, mood) {
+      for (const sentence of spokenSentences(text)) {
+        const utterance = new SpeechSynthesisUtterance(sentence);
+        utterance.voice = voice;
+        utterance.lang = voice.lang;
+        [utterance.rate, utterance.pitch] = MANNER[mood ?? ""] ?? [0.95, 1];
+        const ended = new Promise<void>(resolve => {
+          utterance.onend = () => resolve();
+          utterance.onerror = () => resolve();
+        });
+        queue.push({ utterance, ended });
+        synthesis.speak(utterance);
+      }
+    },
+    finished() {
+      // Иногда браузер так и не сообщает, что речь закончилась: не ждём дольше разумного.
+      const length = queue.reduce((sum, item) => sum + item.utterance.text.length, 0);
+      const limit = new Promise(resolve => setTimeout(resolve, 4000 + length * 150));
+      return Promise.race([Promise.all(queue.map(item => item.ended)), limit]);
+    },
+  };
 }
 
 export function stopSpeaking() {

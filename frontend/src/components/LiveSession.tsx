@@ -6,14 +6,15 @@ import { PatientFigure, type FigureMood } from "@/components/PatientFigure";
 import { SessionReview } from "@/components/SessionReview";
 import { api, type CaseItem, type LiveMoment, type LiveSessionItem, type TrajectoryPoint } from "@/lib/api";
 import { useLocale } from "@/lib/locale";
-import { createRecognition, formatTime, openMicrophone, pickVoice, recognitionError, recognizedText, speak, stopSpeaking, type Recognition } from "@/lib/speech";
+import { formatTime, pickVoice, recognitionError, startSpeaking, stopSpeaking } from "@/lib/speech";
+import { useMicrophone } from "@/lib/useMicrophone";
 
-type Turn = { role: "student" | "patient"; content: string; moment?: LiveMoment };
+type Turn = { id: number; role: "student" | "patient"; content: string; moment?: LiveMoment };
 type Phase = "setup" | "live" | "after" | "review";
 
 const SILENCE_MS = 5000;
 const SEND_DELAY_MS = 1500;
-const PAUSE_MS = 2500; // такая пауза в речи студента означает, что фраза закончена
+const QUIET_ROUNDS = 8; // сколько раз подряд снова слушать, если студент молчит (около минуты)
 const MOMENTS: Record<LiveMoment, { live: string; title: string; tip: string }> = {
   silence: { live: "Пациент молчит…", title: "Молчание", tip: "Пауза — часть консультации. Можно подождать или сказать: «Не торопитесь, я рядом»." },
   tears: { live: "Пациент плачет", title: "Слёзы", tip: "Не спешите успокаивать и менять тему. Можно назвать чувство и дать время." },
@@ -46,15 +47,16 @@ export function LiveSession({ caseItem, past, onFinished, onBack }: { caseItem: 
   const [after, setAfter] = useState(5);
   const [minutes, setMinutes] = useState(15);
   const [voiceOn, setVoiceOn] = useState(true);
+  const [handsFree, setHandsFree] = useState(true);
   const [showText, setShowText] = useState(true);
   const [sessionId, setSessionId] = useState("");
   const [endsAt, setEndsAt] = useState(0);
   const [now, setNow] = useState(0);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [points, setPoints] = useState<TrajectoryPoint[]>([]);
-  const [status, setStatus] = useState<"idle" | "opening" | "listening" | "thinking" | "silence" | "speaking">("idle");
+  const [status, setStatus] = useState<"idle" | "thinking" | "silence" | "speaking">("idle");
   const [moment, setMoment] = useState<LiveMoment | null>(null);
-  const [heard, setHeard] = useState("");
+  const [complete, setComplete] = useState(false); // ответ получен целиком, пациента можно перебить
   const [pending, setPending] = useState("");
   const [typed, setTyped] = useState("");
   const [note, setNote] = useState("");
@@ -65,28 +67,20 @@ export function LiveSession({ caseItem, past, onFinished, onBack }: { caseItem: 
   const voices = useSyncExternalStore(subscribeVoices, voiceCount, () => 0);
   const hasVoice = voices > 0 && pickVoice(window.speechSynthesis.getVoices(), locale, caseItem.patientGender) !== null;
 
-  const recognition = useRef<Recognition | null>(null);
-  const microphone = useRef<MediaStreamTrack | null>(null);
-  const plainMicrophone = useRef(false); // обработанный звук не распознаётся: слушаем микрофон напрямую
+  const microphone = useMicrophone(locale);
   const typedInput = useRef<HTMLInputElement | null>(null);
-  const sendTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const run = useRef(0); // меняется при завершении и уходе со страницы: ответы из прошлой сессии игнорируются
+  const corrected = useRef(false); // в поле — исправленная фраза из микрофона, а не напечатанная
+  const sendTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const run = useRef(0); // номер консультации: ответы из уже законченной не принимаются
+  const step = useRef(0); // номер действия: кто начал последним, тот и управляет голосом и микрофоном
+  const nextId = useRef(0);
 
-  function quiet() {
-    if (sendTimer.current) clearTimeout(sendTimer.current);
-    recognition.current?.abort();
-    recognition.current = null;
-    microphone.current?.stop();
-    microphone.current = null;
-    stopSpeaking();
-  }
   useEffect(() => {
-    const current = run;
+    const session = run, action = step, timer = sendTimer;
     return () => {
-      current.current += 1;
-      if (sendTimer.current) clearTimeout(sendTimer.current);
-      recognition.current?.abort();
-      microphone.current?.stop();
+      session.current += 1;
+      action.current += 1;
+      clearTimeout(timer.current);
       stopSpeaking();
     };
   }, []);
@@ -112,70 +106,85 @@ export function LiveSession({ caseItem, past, onFinished, onBack }: { caseItem: 
     finally { setSaving(false); }
   }
 
-  async function say(text: string) {
-    const started = run.current;
-    setPending(""); setHeard(""); setError(""); setMoment(null); setStatus("thinking");
-    setTurns(list => [...list, { role: "student", content: text }]);
-    try {
-      const result = await api.patientChat(caseItem.id, text, [], true);
-      if (run.current !== started) return;
-      setMoment(result.moment ?? null);
-      if (result.moment === "silence") {
-        setStatus("silence");
-        await wait(SILENCE_MS);
-        if (run.current !== started) return;
-      }
-      setTurns(list => [...list, { role: "patient", content: result.reply, moment: result.moment }]);
-      setPoints(list => [...list, result.point]);
-      if (voiceOn) {
-        setStatus("speaking");
-        await speak(result.reply, locale, caseItem.patientGender, result.moment);
-      }
-    } catch (reason) {
-      if (run.current !== started) return;
-      // Реплика не дошла до пациента: возвращаем её в поле, чтобы можно было повторить.
-      setTurns(list => list.slice(0, -1));
-      setTyped(text);
-      setError(reason instanceof Error ? reason.message : String(reason));
+  async function say(text: string, byVoice: boolean) {
+    const session = run.current;
+    const mine = ++step.current;
+    const askedId = nextId.current++, replyId = nextId.current++;
+    const speaker = voiceOn ? startSpeaking(locale, caseItem.patientGender) : null;
+    let hard: LiveMoment | undefined;
+    let failed = false;
+    let queue: Promise<unknown> = Promise.resolve();
+    setPending(""); setError(""); setMoment(null); setComplete(false); setStatus("thinking");
+    setTurns(list => [...list, { id: askedId, role: "student", content: text }]);
+
+    function show(sentence: string) {
+      if (failed || run.current !== session) return;
+      setTurns(list => list.some(turn => turn.id === replyId)
+        ? list.map(turn => turn.id === replyId ? { ...turn, content: `${turn.content} ${sentence}` } : turn)
+        : [...list, { id: replyId, role: "patient", content: sentence, moment: hard }]);
+      if (step.current !== mine) return;
+      setStatus("speaking");
+      speaker?.say(sentence, hard);
     }
-    if (run.current === started) setStatus("idle");
+    try {
+      const result = await api.sayLive(sessionId, text, event => {
+        if (run.current !== session) return;
+        if (event.type === "say") queue = queue.then(() => show(event.text));
+        else if (event.moment) {
+          hard = event.moment;
+          setMoment(hard);
+          // Пациент молчит, пока модель думает: пауза и ожидание идут одновременно.
+          if (hard === "silence") { setStatus("silence"); queue = wait(SILENCE_MS); }
+        }
+      });
+      await queue;
+      if (run.current !== session) return;
+      setPoints(list => [...list, result.point]);
+      setComplete(true);
+      await speaker?.finished();
+    } catch (reason) {
+      failed = true;
+      if (run.current !== session) return;
+      // Реплика не дошла до пациента: возвращаем её в поле, чтобы можно было повторить.
+      stopSpeaking();
+      setTurns(list => list.filter(turn => turn.id !== askedId && turn.id !== replyId));
+      setTyped(text); setMoment(null); setStatus("idle");
+      setError(reason instanceof Error ? reason.message : String(reason));
+      return;
+    }
+    if (run.current !== session || step.current !== mine) return;
+    setStatus("idle");
+    if (byVoice && handsFree && Date.now() < endsAt && document.activeElement !== typedInput.current) listen();
   }
 
-  async function listen() {
-    if (sendTimer.current) clearTimeout(sendTimer.current);
+  function listen(quietRounds = 0) {
+    const mine = ++step.current;
+    clearTimeout(sendTimer.current);
     stopSpeaking();
-    const next = createRecognition(locale);
-    if (!next) return;
-    let text = "";
-    const started = run.current;
-    recognition.current = next;
-    let pause: ReturnType<typeof setTimeout> | undefined;
-    setPending(""); setHeard(""); setError(""); setStatus("opening");
-    if (!plainMicrophone.current && microphone.current?.readyState !== "live") microphone.current = await openMicrophone();
-    if (run.current !== started) { microphone.current?.stop(); return; }
-    const track = plainMicrophone.current ? null : microphone.current;
-    next.onaudiostart = () => setStatus("listening");
-    next.onresult = event => { text = recognizedText(event); setHeard(text); setStatus("listening"); clearTimeout(pause); if (text) pause = setTimeout(() => next.stop(), PAUSE_MS); };
-    next.onerror = event => {
-      const message = recognitionError(event.error);
-      if (!message) return;
-      setError(message);
-      if (track) { plainMicrophone.current = true; track.stop(); }
-    };
-    next.onend = () => {
-      clearTimeout(pause);
-      if (recognition.current !== next) return;
-      recognition.current = null;
-      setStatus("idle"); setHeard("");
-      if (!text) return;
-      setPending(text);
-      sendTimer.current = setTimeout(() => void say(text), SEND_DELAY_MS);
-    };
-    try { if (track) next.start(track); else next.start(); } catch { recognition.current = null; setStatus("idle"); }
+    setPending(""); setError(""); setStatus("idle");
+    void microphone.listen((text, code) => {
+      if (step.current !== mine) return;
+      if (text) {
+        setPending(text);
+        sendTimer.current = setTimeout(() => void say(text, true), SEND_DELAY_MS);
+        return;
+      }
+      const quiet = code === null || code === "no-speech";
+      if (quiet && handsFree && quietRounds < QUIET_ROUNDS && Date.now() < endsAt) { listen(quietRounds + 1); return; }
+      const message = code && recognitionError(code);
+      if (message) setError(message);
+    });
   }
 
+  /** Студент начал печатать или исправлять: микрофон не должен вмешиваться. */
+  function takeOver() {
+    step.current += 1;
+    clearTimeout(sendTimer.current);
+    microphone.cancel();
+  }
   function correct() {
-    if (sendTimer.current) clearTimeout(sendTimer.current);
+    takeOver();
+    corrected.current = true;
     setTyped(pending); setPending("");
     typedInput.current?.focus();
   }
@@ -183,15 +192,18 @@ export function LiveSession({ caseItem, past, onFinished, onBack }: { caseItem: 
   function typeReply(event: React.FormEvent) {
     event.preventDefault();
     const text = typed.trim();
-    if (!text || status !== "idle" || pending) return;
+    if (!text || busy || pending) return;
     setTyped("");
-    void say(text);
+    void say(text, corrected.current);
+    corrected.current = false;
   }
 
   function end() {
     run.current += 1;
-    quiet();
-    setPending(""); setHeard(""); setStatus("idle"); setAfter(before); setPhase("after");
+    takeOver();
+    microphone.close();
+    stopSpeaking();
+    setPending(""); setStatus("idle"); setAfter(before); setPhase("after");
   }
 
   async function finish() {
@@ -210,6 +222,8 @@ export function LiveSession({ caseItem, past, onFinished, onBack }: { caseItem: 
     finally { setSaving(false); }
   }
 
+  const listening = microphone.state !== "off";
+  const busy = status !== "idle" || listening;
   const alert = error && <p role="alert" className="error-panel">{t(error)}</p>;
   const back = <button type="button" className="button-secondary" onClick={onBack}>{t("Другой пациент")}</button>;
   const lastReply = turns.findLast(turn => turn.role === "patient");
@@ -223,6 +237,7 @@ export function LiveSession({ caseItem, past, onFinished, onBack }: { caseItem: 
       {[5, 15, 30].map(value => <label key={value}><input type="radio" name="minutes" checked={minutes === value} onChange={() => setMinutes(value)} /> {value} {t("мин")}</label>)}
     </fieldset>
     <label className="live-check"><input type="checkbox" checked={voiceOn} onChange={event => setVoiceOn(event.target.checked)} /> {t("Пациент отвечает голосом")}</label>
+    {canListen && <label className="live-check"><input type="checkbox" checked={handsFree} onChange={event => setHandsFree(event.target.checked)} /> {t("Микрофон включается сам после ответа пациента")}</label>}
     <ul className="live-rules">
       <li>{t("Время идёт, сказанное нельзя стереть. Пациент может замолчать, заплакать, разозлиться или усомниться в вас.")}</li>
       <li>{canListen ? t("Говорите в микрофон или печатайте. Речь распознаёт браузер на своих серверах, поэтому не называйте настоящих имён.") : t("Этот браузер не распознаёт речь: реплики нужно печатать. Для голоса откройте сайт в Chrome или Edge.")}</li>
@@ -237,44 +252,46 @@ export function LiveSession({ caseItem, past, onFinished, onBack }: { caseItem: 
   </section>;
 
   if (phase === "live") {
-    const caption = status === "opening" ? "Включаю микрофон…"
-      : status === "listening" ? "Слушаю вас, говорите"
+    const caption = microphone.state === "opening" ? "Включаю микрофон…"
+      : microphone.state === "listening" ? "Слушаю вас, говорите"
       : status === "thinking" ? "Пациент думает…"
       : moment && status !== "idle" ? MOMENTS[moment].live
       : status === "speaking" ? "Пациент говорит…"
       : timeUp ? "Время вышло" : "Ваша очередь";
     // Слёзы или злость не проходят сами: поза держится, пока студент не ответит.
-    const figure: FigureMood = moment ?? (status === "thinking" || status === "listening" ? status : "calm");
+    const figure: FigureMood = moment ?? (listening ? "listening" : status === "thinking" ? "thinking" : "calm");
     return <section className="live-session is-live">
       <div className="live-top">
         <h2>{caseItem.title}</h2>
         <p className={left <= 60 ? "live-timer is-ending" : "live-timer"}><span className="sr-only">{t("Осталось")}: </span>{formatTime(left)}</p>
       </div>
-      <div className="live-stage" data-status={status}>
+      <div className="live-stage">
         <PatientFigure gender={caseItem.patientGender} age={caseItem.patientAge} mood={figure} speaking={status === "speaking"} />
         <p className="live-caption" aria-live="polite">{t(caption)}</p>
-        {status === "listening" && <p className="live-heard">{heard || "…"}</p>}
+        {microphone.state === "listening" && <p className="live-heard">{microphone.heard || "…"}</p>}
         {pending && <div className="live-pending">
           <p>«{pending}»</p>
           <div className="live-actions">
             <button type="button" className="button-secondary" onClick={correct}>{t("Исправить")}</button>
-            <button type="button" className="button-secondary" onClick={listen}>{t("Сказать заново")}</button>
+            <button type="button" className="button-secondary" onClick={() => listen()}>{t("Сказать заново")}</button>
           </div>
         </div>}
-        {!pending && status !== "opening" && status !== "listening" && status !== "thinking" && status !== "silence" && lastReply && (showText || !voiceOn || !hasVoice) && <p className="live-reply">{lastReply.content}</p>}
+        {!pending && !listening && status !== "thinking" && status !== "silence" && lastReply && (showText || !voiceOn || !hasVoice) && <p className="live-reply">{lastReply.content}</p>}
       </div>
       {timeUp ? <p className="inline-notice">{t("Время вышло. В настоящей консультации здесь нужно мягко закончить разговор.")}</p>
         : left <= 60 && <p className="inline-notice">{t("Осталась минута: пора подводить итог.")}</p>}
       {alert}
       <div className="live-actions">
-        {canListen && (status === "listening"
-          ? <button type="button" className="button-primary live-mic" onClick={() => recognition.current?.stop()}>{t("Закончить фразу")}</button>
-          : <button type="button" className="button-primary live-mic" disabled={status !== "idle" || Boolean(pending) || timeUp} onClick={listen}>{t("Говорить")}</button>)}
+        {canListen && (microphone.state === "listening"
+          ? <button type="button" className="button-primary live-mic" onClick={microphone.stop}>{t("Закончить фразу")}</button>
+          : status === "speaking" && complete && !timeUp
+            ? <button type="button" className="button-primary live-mic" onClick={() => listen()}>{t("Перебить")}</button>
+            : <button type="button" className="button-primary live-mic" disabled={busy || Boolean(pending) || timeUp} onClick={() => listen()}>{t("Говорить")}</button>)}
         <button type="button" className="button-secondary" onClick={end}>{t("Завершить консультацию")}</button>
       </div>
       <form className="chat-form" onSubmit={typeReply}>
-        <input ref={typedInput} value={typed} maxLength={2000} onChange={event => setTyped(event.target.value)} aria-label={t("Реплика пациенту")} placeholder={t(canListen ? "Или напечатайте реплику" : "Напечатайте реплику")} disabled={timeUp} />
-        <button type="submit" className="button-secondary" disabled={!typed.trim() || status !== "idle" || Boolean(pending) || timeUp}>{t("Сказать")}</button>
+        <input ref={typedInput} value={typed} maxLength={2000} onFocus={() => { if (listening && !microphone.heard) takeOver(); }} onChange={event => setTyped(event.target.value)} aria-label={t("Реплика пациенту")} placeholder={t(canListen ? "Или напечатайте реплику" : "Напечатайте реплику")} disabled={timeUp} />
+        <button type="submit" className="button-secondary" disabled={!typed.trim() || busy || Boolean(pending) || timeUp}>{t("Сказать")}</button>
       </form>
       {voiceOn && hasVoice && <label className="live-check"><input type="checkbox" checked={showText} onChange={event => setShowText(event.target.checked)} /> {t("Показывать ответ текстом")}</label>}
     </section>;
