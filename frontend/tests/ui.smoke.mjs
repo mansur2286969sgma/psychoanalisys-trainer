@@ -124,7 +124,7 @@ try {
     const review = await teacher.newPage();
     watch(review, `${viewport.name} review from home`);
     await review.goto(base, { waitUntil: "networkidle" });
-    await review.getByRole("link", { name: "Проверить ответы" }).click();
+    await review.getByRole("link", { name: "Проверить этот ответ" }).click();
     await review.getByText("Проверка преподавателя").first().waitFor({ timeout: 15000 });
     await audit(review, `${viewport.name} review from home`);
     audited += 1;

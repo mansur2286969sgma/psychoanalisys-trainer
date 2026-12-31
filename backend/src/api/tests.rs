@@ -1045,11 +1045,14 @@ async fn teacher_sees_what_awaits_review() {
     let answers = format!("/api/cases/{id}/answers");
     let (_, first) = call("POST", &answers, "student", serde_json::json!({"hypothesis": "Избегает темы"})).await;
     call("POST", &answers, "student", serde_json::json!({"hypothesis": "Боится решения"})).await;
-    assert_eq!(call("GET", "/api/answers/unreviewed", "teacher", none.clone()).await.1[id], 2);
+    let (_, waiting) = call("GET", "/api/answers/unreviewed", "teacher", none.clone()).await;
+    assert_eq!(waiting["counts"][id], 2);
+    assert_eq!(waiting["next"]["id"], first["id"], "the oldest answer comes first");
 
     let review = format!("/api/answers/{}/review", first["id"].as_str().unwrap());
     call("PUT", &review, "teacher", serde_json::json!({"comment": "Хорошо", "score": null})).await;
-    assert_eq!(call("GET", "/api/answers/unreviewed", "teacher", none.clone()).await.1[id], 1);
+    let (_, waiting) = call("GET", "/api/answers/unreviewed", "teacher", none.clone()).await;
+    assert_eq!((&waiting["counts"][id], &waiting["next"]["hypothesis"]), (&1.into(), &"Боится решения".into()));
     assert_eq!(call("GET", "/api/answers/unreviewed", "student", none.clone()).await.0, StatusCode::FORBIDDEN);
 
     let topic = serde_json::json!({"topic": "Работа", "concept": "conflict", "difficulty": "beginner"});

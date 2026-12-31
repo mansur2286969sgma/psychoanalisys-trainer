@@ -1014,18 +1014,41 @@ async fn list_answers(
     Ok(Json(answers))
 }
 
-/// Сколько ответов каждого кейса ещё ждут преподавателя.
+/// Что ждёт преподавателя: число непроверенных ответов по кейсам и самый давний из них.
 async fn list_unreviewed(
     State(state): State<AppState>,
     headers: HeaderMap,
-) -> Result<Json<std::collections::HashMap<String, i64>>, AppError> {
+) -> Result<Json<serde_json::Value>, AppError> {
     require_role(&headers, "teacher")?;
-    let rows = sqlx::query_as::<_, (String, i64)>(
+    let counts: std::collections::HashMap<String, i64> = sqlx::query_as::<_, (String, i64)>(
         "SELECT case_id, COUNT(*) FROM answers WHERE json_extract(evaluation, '$.teacherReview') IS NULL GROUP BY case_id",
     )
     .fetch_all(&state.pool)
-    .await?;
-    Ok(Json(rows.into_iter().collect()))
+    .await?
+    .into_iter()
+    .collect();
+    let next = sqlx::query_as::<_, HistoryRow>(
+        "SELECT a.id, a.case_id, c.title, a.hypothesis, a.evaluation, a.created_at FROM answers a JOIN cases c ON c.id=a.case_id WHERE json_extract(a.evaluation, '$.teacherReview') IS NULL ORDER BY a.created_at, a.rowid LIMIT 1",
+    )
+    .fetch_optional(&state.pool)
+    .await?
+    .map(history_item)
+    .transpose()?;
+    Ok(Json(serde_json::json!({ "counts": counts, "next": next })))
+}
+
+type HistoryRow = (String, String, String, String, String, String);
+
+fn history_item(row: HistoryRow) -> Result<HistoryItem, AppError> {
+    let (id, case_id, case_title, hypothesis, evaluation, created_at) = row;
+    Ok(HistoryItem {
+        id,
+        case_id,
+        case_title,
+        hypothesis,
+        evaluation: serde_json::from_str(&evaluation)?,
+        created_at,
+    })
 }
 
 async fn list_my_answers(
@@ -1033,28 +1056,13 @@ async fn list_my_answers(
     headers: HeaderMap,
 ) -> Result<Json<Vec<HistoryItem>>, AppError> {
     require_role(&headers, "student")?;
-    let rows = sqlx::query_as::<_, (String, String, String, String, String, String)>(
+    let rows = sqlx::query_as::<_, HistoryRow>(
         "SELECT a.id, a.case_id, c.title, a.hypothesis, a.evaluation, a.created_at FROM answers a JOIN cases c ON c.id=a.case_id WHERE a.student_id=? ORDER BY a.created_at DESC",
     )
     .bind(student_id(&headers))
     .fetch_all(&state.pool)
     .await?;
-    let history = rows
-        .into_iter()
-        .map(
-            |(id, case_id, case_title, hypothesis, evaluation, created_at)| {
-                Ok(HistoryItem {
-                    id,
-                    case_id,
-                    case_title,
-                    hypothesis,
-                    evaluation: serde_json::from_str(&evaluation)?,
-                    created_at,
-                })
-            },
-        )
-        .collect::<Result<Vec<_>, serde_json::Error>>()?;
-    Ok(Json(history))
+    Ok(Json(rows.into_iter().map(history_item).collect::<Result<_, _>>()?))
 }
 
 async fn learning_material(

@@ -128,7 +128,7 @@ await json(await student(`/api/backend/live-sessions/${live.id}/finish`, { metho
 const sessions = await json(await student("/api/backend/live-sessions"));
 assert.deepEqual([sessions[0].anxietyBefore, sessions[0].anxietyAfter, sessions[0].questions], [8, 5, 3]);
 
-assert.ok((await json(await teacher("/api/backend/answers/unreviewed")))[caseId] >= 1, "teacher sees that the answer awaits review");
+assert.ok((await json(await teacher("/api/backend/answers/unreviewed"))).counts[caseId] >= 1, "teacher sees that the answer awaits review");
 const analytics = await json(await teacher("/api/backend/analytics"));
 assert.ok(analytics.answers >= 1 && analytics.students >= 1, "teacher analytics counts the answer");
 assert.equal((await student("/api/backend/analytics")).status, 403, "students cannot read analytics");

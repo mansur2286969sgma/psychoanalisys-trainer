@@ -20,6 +20,8 @@ pub struct Agreement {
 pub struct Analytics {
     pub answers: usize,
     pub students: usize,
+    /// Средний итоговый балл: оценка преподавателя важнее автоматической.
+    pub mean_score: Option<f64>,
     pub agreement: Agreement,
     /// Средняя разница «уверенность − итоговый балл»; положительная — переоценка.
     pub calibration_gap: Option<f64>,
@@ -53,21 +55,20 @@ pub fn summarize(
             ),
         }
     };
+    let final_score = |e: &Evaluation| e.teacher_review.as_ref().and_then(|r| r.score).unwrap_or(e.score);
+    let scores: i64 = evaluations.iter().map(final_score).sum();
     let gaps: Vec<f64> = evaluations
         .iter()
         .filter_map(|e| {
             let confidence = e.reasoning.as_ref()?.confidence? as i64;
-            let score = e
-                .teacher_review
-                .as_ref()
-                .and_then(|r| r.score)
-                .unwrap_or(e.score);
-            Some((confidence - score) as f64)
+            Some((confidence - final_score(e)) as f64)
         })
         .collect();
     Analytics {
         answers: evaluations.len(),
         students,
+        mean_score: (!evaluations.is_empty())
+            .then(|| round1(scores as f64 / evaluations.len() as f64)),
         agreement,
         calibration_gap: (!gaps.is_empty())
             .then(|| round1(gaps.iter().sum::<f64>() / gaps.len() as f64)),

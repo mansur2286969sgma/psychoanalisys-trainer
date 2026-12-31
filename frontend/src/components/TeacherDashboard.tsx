@@ -46,12 +46,12 @@ export function TeacherDashboard({ show }: { show?: DashboardView }) {
     if (role !== "teacher") return;
     let cancelled = false;
     Promise.all([api.getCases(), api.getUnreviewed()])
-      .then(async ([items, counts]) => {
+      .then(async ([items, { counts, next }]) => {
         if (cancelled) return;
         setCases(items); setUnreviewed(counts);
         if (show !== "unreviewed") return;
-        // Пришли проверять: сразу раскрываем ответы первых кейсов.
-        const first = items.filter((item) => counts[item.id]).slice(0, 5);
+        // Пришли проверять: раскрываем кейс с самым давним ответом и ещё несколько.
+        const first = items.filter((item) => counts[item.id]).sort((a, b) => Number(b.id === next?.caseId) - Number(a.id === next?.caseId)).slice(0, 5);
         const loaded = await Promise.all(first.map(async (item) => [item.id, await api.getAnswers(item.id)] as const));
         if (!cancelled) setAnswers(Object.fromEntries(loaded));
       })
@@ -59,6 +59,12 @@ export function TeacherDashboard({ show }: { show?: DashboardView }) {
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [role, show]);
+
+  // Ссылка с главной ведёт к одному ответу: он появляется только после загрузки.
+  const opened = Object.keys(answers).length > 0;
+  useEffect(() => {
+    if (opened && window.location.hash.startsWith("#answer-")) document.getElementById(window.location.hash.slice(1))?.scrollIntoView({ block: "start" });
+  }, [opened]);
 
   const togglePublish = async (id: string) => {
     const item = cases.find((candidate) => candidate.id === id);
@@ -255,7 +261,7 @@ export function TeacherDashboard({ show }: { show?: DashboardView }) {
               </form>
             )}
             {caseAnswers?.map((answer) => (
-              <div key={answer.id} className="teacher-answer">
+              <div key={answer.id} id={`answer-${answer.id}`} className="teacher-answer">
                 <p><strong>{t("Гипотеза:")}</strong> {answer.hypothesis}</p>
                 <div className="teacher-actions">
                   <button type="button" onClick={() => togglePatientChat(answer.id)} disabled={loadingChatId === answer.id}>
