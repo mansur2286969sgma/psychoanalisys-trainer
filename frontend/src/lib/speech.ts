@@ -12,7 +12,8 @@ export type Recognition = {
   onresult: ((event: RecognitionEvent) => void) | null;
   onerror: ((event: { error: string }) => void) | null;
   onend: (() => void) | null;
-  start: () => void;
+  onaudiostart: (() => void) | null;
+  start: (track?: MediaStreamTrack) => void;
   stop: () => void;
   abort: () => void;
 };
@@ -27,6 +28,16 @@ export function createRecognition(locale: Locale): Recognition | null {
   recognition.continuous = true;
   recognition.interimResults = true;
   return recognition;
+}
+
+/** Микрофон с подавлением шума и выравниванием громкости; null — браузер возьмёт микрофон сам. */
+export async function openMicrophone(): Promise<MediaStreamTrack | null> {
+  // На телефонах распознавание не принимает готовую дорожку, а занятый микрофон ему мешает.
+  if (/Android|iPhone|iPad/i.test(navigator.userAgent)) return null;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    return stream.getAudioTracks()[0] ?? null;
+  } catch { return null; }
 }
 
 export function recognizedText(event: RecognitionEvent): string {
@@ -72,8 +83,11 @@ export function spokenSentences(reply: string): string[] {
     .filter(part => /\p{L}/u.test(part));
 }
 
+// Темп и высота голоса в трудные моменты.
+const MANNER: Record<string, [rate: number, pitch: number]> = { silence: [0.8, 0.95], tears: [0.8, 1.1], anger: [1.1, 0.95], doubt: [0.9, 1] };
+
 /** Произносит реплику; завершается, когда речь закончилась, прервана или голоса нет. */
-export async function speak(reply: string, locale: Locale, gender: string): Promise<void> {
+export async function speak(reply: string, locale: Locale, gender: string, mood?: string): Promise<void> {
   if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
   const voice = pickVoice(window.speechSynthesis.getVoices(), locale, gender);
   if (!voice) return;
@@ -85,7 +99,7 @@ export async function speak(reply: string, locale: Locale, gender: string): Prom
     const utterance = new SpeechSynthesisUtterance(sentence);
     utterance.voice = voice;
     utterance.lang = voice.lang;
-    utterance.rate = 0.95;
+    [utterance.rate, utterance.pitch] = MANNER[mood ?? ""] ?? [0.95, 1];
     utterance.onend = () => resolve();
     utterance.onerror = () => resolve();
     window.speechSynthesis.speak(utterance);

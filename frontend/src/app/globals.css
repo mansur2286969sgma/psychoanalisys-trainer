@@ -107,12 +107,35 @@
 .live-top { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
 .live-timer { margin: 0; font-size: 26px; font-variant-numeric: tabular-nums; }
 .live-timer.is-ending { color: #a8402c; }
-.live-stage { display: grid; min-height: 260px; align-content: center; justify-items: center; gap: 14px; padding: 24px; border-radius: 8px; background: #f4f7f2; text-align: center; }
-.live-pulse { width: 72px; height: 72px; border: 2px solid var(--forest); border-radius: 50%; background: var(--mint); }
-.live-stage[data-status="listening"] .live-pulse { background: var(--forest); animation: live-pulse 1.2s ease-in-out infinite; }
-.live-stage[data-status="speaking"] .live-pulse { border-color: #b4543f; background: var(--coral-pale); animation: live-pulse 1.6s ease-in-out infinite; }
-.live-stage[data-status="silence"] .live-pulse { border-color: #9aa8a2; background: #e6ebe6; }
-@keyframes live-pulse { 50% { transform: scale(1.12); } }
+.live-stage { display: grid; min-height: 380px; align-content: center; justify-items: center; gap: 14px; padding: 24px; border-radius: 8px; background: #f4f7f2; text-align: center; }
+.patient-figure { --pf-dark: #1e5046; --pf-mid: #3b7a6b; --pf-light: #a9cbb8; width: auto; max-width: 100%; height: 220px; }
+.patient-figure[data-mood="silence"] { --pf-dark: #5d6f69; --pf-mid: #8b9c95; --pf-light: #cdd7d1; }
+.patient-figure[data-mood="tears"] { --pf-dark: #2d566b; --pf-mid: #4d7d96; --pf-light: #b9d3df; }
+.patient-figure[data-mood="anger"] { --pf-dark: #7c3527; --pf-mid: #b4543f; --pf-light: #eab7a8; }
+.patient-figure path, .patient-figure ellipse { transition: fill .6s, stroke .6s; }
+.pf-hair { fill: var(--pf-dark); }
+.pf-fringe { stroke: var(--pf-dark); stroke-width: 3; stroke-linejoin: round; }
+.patient-figure[data-senior="true"] .pf-hair { fill: #87958f; }
+.patient-figure[data-senior="true"] .pf-fringe { stroke: #87958f; }
+.pf-top { fill: var(--pf-mid); }
+.pf-skin { fill: var(--pf-light); }
+.pf-hand { fill: var(--pf-light); stroke: var(--pf-mid); stroke-width: 2; }
+.pf-sleeve, .pf-edge { fill: none; stroke: var(--pf-dark); stroke-width: 22; stroke-linecap: round; }
+.pf-edge { stroke: var(--pf-mid); stroke-width: 28; }
+.pf-body { transform-origin: 120px 232px; animation: pf-breath 4.5s ease-in-out infinite; }
+.pf-head { transform-origin: 120px 160px; transition: transform .6s; }
+[data-mood="listening"] .pf-head { transform: rotate(4deg); }
+[data-mood="thinking"] .pf-head { transform: translateY(3px) rotate(-7deg); }
+[data-mood="silence"] .pf-head { transform: translateY(16px) rotate(-10deg); }
+[data-mood="tears"] .pf-head { transform: translateY(14px) rotate(-4deg); }
+[data-mood="doubt"] .pf-head { transform: rotate(10deg); }
+.pf-arms { opacity: 0; transform: translateY(24px); transition: opacity .4s, transform .6s; }
+[data-mood="tears"] .pf-tears, [data-mood="doubt"] .pf-doubt, [data-mood="anger"] .pf-anger { opacity: 1; transform: none; }
+.pf-voice { fill: none; stroke: #b4543f; stroke-width: 5; stroke-linecap: round; opacity: 0; }
+[data-speaking="true"] .pf-voice { opacity: 1; animation: pf-voice 1.2s ease-in-out infinite alternate; }
+@keyframes pf-breath { 50% { transform: scaleY(1.012); } }
+@keyframes pf-voice { from { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .pf-body, .pf-voice { animation: none !important; } .patient-figure * { transition: none !important; } }
 .live-caption { margin: 0; color: #52635e; }
 .live-reply, .live-heard, .live-pending p { max-width: 620px; margin: 0; font-family: Georgia, serif; font-size: 21px; line-height: 1.45; }
 .live-heard { color: #52635e; }
@@ -133,7 +156,7 @@
 .live-past { margin-top: 32px; }
 .live-past ul { margin: 12px 0 0; padding: 0; list-style: none; }
 .live-past li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 20px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; }
-@media (max-width: 560px) { .live-session { padding: 16px; } .live-stage { padding: 16px; } }
+@media (max-width: 560px) { .live-session { padding: 16px; } .live-stage { min-height: 330px; padding: 16px; } .patient-figure { height: 170px; } }
 .session-review { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: white; }
 .session-review summary { cursor: pointer; font-weight: 600; }
 .session-review svg { width: 100%; max-width: 480px; height: auto; display: block; margin: 8px 0 4px; }
