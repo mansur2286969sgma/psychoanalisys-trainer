@@ -26,7 +26,7 @@ newgrp docker
 Скопируйте папку `psychoanalysis-trainer` на сервер (без `node_modules` и `.next`), перейдите в неё и создайте `.env.oracle`:
 
 ```bash
-cp .env.oracle.example .env.oracle
+cp deploy/oracle/env.example .env.oracle
 ```
 
 Узнайте публичный IP сервера и задайте в `.env.oracle`:
@@ -35,6 +35,8 @@ cp .env.oracle.example .env.oracle
 - `BACKEND_SERVICE_TOKEN` и `AUTH_SECRET` — две разные случайные строки (`openssl rand -hex 32`)
 - `ADMIN_PASSWORD` — пароль администратора (от 12 символов)
 - `AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL` — ключ бесплатного API (Groq или Google Gemini)
+
+При обновлении уже работающего сайта `.env.oracle` менять не нужно.
 
 ## 3. Запуск
 

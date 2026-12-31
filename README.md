@@ -5,7 +5,7 @@
 
 [![CI](https://github.com/mansur2286969sgma/psychoanalisys-trainer/actions/workflows/ci.yml/badge.svg)](https://github.com/mansur2286969sgma/psychoanalisys-trainer/actions/workflows/ci.yml)
 
-`v0.12.0-alpha` · Rust (Axum) + Next.js · English / Russian / Kazakh · [Changelog](CHANGELOG.md)
+`v0.13.0-alpha` · Rust (Axum) + Next.js · English / Russian / Kazakh · [Changelog](CHANGELOG.md)
 
 ## Why
 
@@ -14,7 +14,7 @@ Psychology students analyse only a few cases per semester, and early interpretat
 ## Features
 
 - **Virtual patient with a state.** Trust and resistance change with the student's questions: open and empathic questions build trust, leading or rude ones raise resistance.
-- **First session rehearsal.** A timed live conversation by voice (browser speech recognition and synthesis, with typing as a fallback). The patient may fall silent, cry, get angry or doubt the student; afterwards the student sees how they handled each difficult moment and how their self-rated anxiety changed.
+- **First session rehearsal.** A timed live conversation by voice (browser speech recognition and synthesis, with typing as a fallback); the patient starts speaking while the model is still writing, and the microphone reopens by itself. The patient may fall silent, cry, get angry or doubt the student; afterwards the student sees how they handled each difficult moment and how their self-rated anxiety changed.
 - **Disclosure ladder.** Hidden details of the patient's story are shared only after the student earns enough trust.
 - **Session review and supervisor's note.** After the interview, a chart shows how trust and resistance changed after each question, and a short supervisor's note says what helped, which question shut the patient down and what to try next.
 - **Five-step analysis.** Concepts → quotations → hypothesis → alternative explanation → distinguishing question. Quotations can come from the case text or be marked directly in the dialogue with the patient.
@@ -122,6 +122,8 @@ Backend:
 - `AI_API_KEY` — секретный ключ провайдера, только на backend. Если пуст, используется локальный шаблонный генератор и проверка терминов.
 - `AI_BASE_URL` — OpenAI-compatible API base URL, по умолчанию `https://api.openai.com/v1`.
 - `AI_MODEL` — модель провайдера, по умолчанию `gpt-4o-mini`.
+- `AI_JSON_MODE` — `1`, если провайдер умеет возвращать строгий JSON.
+- `OLLAMA_MODEL`, `OLLAMA_NUM_GPU` — локальная модель и число слоёв на видеокарте (`auto` — решает Ollama).
 - `RUST_LOG` — фильтр логов, например `info` или `debug`.
 
 Frontend:
@@ -139,7 +141,7 @@ Frontend:
 
 Регистрация `/register` создаёт только студента, даже при подмене роли в запросе. Студент входит через `/login`. Администратор входит отдельно через `/admin/login` по логину и паролю: ему доступны создание кейсов и преподавательская панель. Старые demo-аккаунты с ролью teacher не получают административных прав.
 
-Next.js проверяет сессию и актуальную роль в базе для страниц и API. Браузер обращается к `/api/backend/*`; Next.js сам устанавливает роль и student id из сессии. Rust принимает запросы только с серверным Bearer-секретом. Браузерные X-Role и X-Student-Id игнорируются. Перед публикацией настройте HTTPS, резервные копии и ограничение частоты входа/регистрации на reverse proxy; backend не открывайте напрямую наружу.
+Next.js проверяет сессию и актуальную роль в базе для страниц и API. Браузер обращается к `/api/backend/*`; Next.js сам устанавливает роль и student id из сессии. Rust принимает запросы только с серверным Bearer-секретом. Браузерные X-Role и X-Student-Id игнорируются. Частота входа, регистрации и демо-входа ограничена по адресу и логину. Перед публикацией настройте HTTPS и резервные копии; backend не открывайте напрямую наружу.
 
 ## Экспертная система и языки
 
@@ -161,7 +163,7 @@ Next.js проверяет сессию и актуальную роль в ба
 
 ## REST API Rust
 
-### Обучение без API-ключа (trainer-1.3)
+### Обучение без API-ключа
 
 В каталоге и случайном кейсе используется форма «концепции → цитаты из публичного описания → гипотеза → альтернатива → уточняющий вопрос». Черновик хранится в localStorage отдельно для каждого пользователя и кейса; его можно очистить. Сохранённую попытку можно скачать как JSON. Поиск и фильтры работают по названию/описанию, сложности и концепции.
 
@@ -187,6 +189,9 @@ Next.js проверяет сессию и актуальную роль в ба
 - `POST /api/cases/practice` — новый личный AI-кейс для студента; вход `{ "topic", "concept", "difficulty" }`. Не публикуется автоматически. Чужие личные кейсы недоступны.
 - `POST /api/cases/:id/answers` — отправка `{ "hypothesis": "..." }`, в ответе сразу оценка ИИ.
 - `GET /api/cases/:id/answers` — ответы преподавателю.
+- `POST /api/cases/:id/patient-chat` — реплика пациенту в обычном диалоге, тело `{ "message" }`.
+- `POST /api/live-sessions` — начать живую консультацию `{ "caseId", "anxietyBefore" }`; `POST /api/live-sessions/:id/finish` — закончить `{ "anxietyAfter" }`; `GET /api/live-sessions` — прошедшие.
+- `POST /api/live-sessions/:id/say` — реплика в живой консультации. Ответ приходит построчно (NDJSON): `start` с трудным моментом, предложения `say` по мере готовности, затем `done` или `error`.
 - `GET /api/answers/mine` — история ответов вошедшего студента.
 - `GET /api/progress` — прогресс студента по концепциям.
 - `GET /api/health` — проверка доступности backend.
@@ -206,7 +211,7 @@ cargo build
 
 Интеграционные тесты используют SQLite in-memory и `MockProvider`.
 
-Сервер версии `trainer-1.3` сообщает версию и режим генерации через защищённый `/api/health`. Frontend проверяет версию перед генерацией и оцениванием. Старые оценки 72 не переписываются; отправьте новый ответ для новой оценки. `backend/run.ps1` использует порт 8081 и отдельное имя `target/debug/trainer-live.exe`, переиспользуя зависимости сборки для экономии диска. Перед повторной сборкой остановите запущенный backend. Для нового кейса нужна хотя бы одна концепция.
+Backend сообщает версию и режим генерации через защищённый `/api/health`. Если он старее сайта и не знает запроса, сайт просит его пересобрать. Старые оценки 72 не переписываются; отправьте новый ответ для новой оценки. `backend/run.ps1` использует порт 8081 и отдельное имя `target/debug/trainer-live.exe`, переиспользуя зависимости сборки для экономии диска. Перед повторной сборкой остановите запущенный backend. Для нового кейса нужна хотя бы одна концепция.
 
 При запущенных frontend и backend команда `npm run test:auth` из frontend проверяет регистрацию только студентов, вход администратора, запрет доступа гостям, подмену роли и идентификатора, CSRF origin и изоляцию истории. Она создаёт временного студента и удаляет его после проверки; `ADMIN_PASSWORD` нужен в локальном окружении.
 
