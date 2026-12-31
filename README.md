@@ -5,7 +5,7 @@
 
 [![CI](https://github.com/mansur2286969sgma/psychoanalisys-trainer/actions/workflows/ci.yml/badge.svg)](https://github.com/mansur2286969sgma/psychoanalisys-trainer/actions/workflows/ci.yml)
 
-`v0.11.0-alpha` · Rust (Axum) + Next.js · English / Russian / Kazakh · [Changelog](CHANGELOG.md)
+`v0.12.0-alpha` · Rust (Axum) + Next.js · English / Russian / Kazakh · [Changelog](CHANGELOG.md)
 
 ## Why
 
