@@ -125,6 +125,68 @@ pub fn supervision_fallback(asked: &[(QuestionType, &str)], final_trust: i32, la
     format!("{first} {middle} {last}")
 }
 
+/// Трудный момент живой консультации: к таким реакциям и готовит этот режим.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Moment {
+    Silence,
+    Tears,
+    Anger,
+    Doubt,
+}
+
+impl Moment {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Silence => "silence",
+            Self::Tears => "tears",
+            Self::Anger => "anger",
+            Self::Doubt => "doubt",
+        }
+    }
+
+    /// Указание пациенту для промпта.
+    pub fn instruction(self) -> &'static str {
+        match self {
+            Self::Silence => "ты долго молчал и отвечаешь одной короткой фразой: говорить об этом трудно",
+            Self::Tears => "к горлу подступают слёзы, речь сбивается; скажи, что тяжело, но не объясняй почему до конца",
+            Self::Anger => "вопросы давят на тебя, ты раздражён и говоришь об этом собеседнику, но без оскорблений",
+            Self::Doubt => "ты сомневаешься, что разговор помогает, и прямо спрашиваешь об этом собеседника",
+        }
+    }
+
+    /// Реплика для режима без ИИ.
+    pub fn template(self, lang: &str) -> &'static str {
+        match (self, lang) {
+            (Self::Silence, "en") => "I don't know what to say.",
+            (Self::Silence, "kk") => "Не айтарымды білмеймін.",
+            (Self::Silence, _) => "Не знаю, что сказать.",
+            (Self::Tears, "en") => "Sorry... it's hard for me to talk about this.",
+            (Self::Tears, "kk") => "Кешіріңіз... бұл туралы айту маған қиын.",
+            (Self::Tears, _) => "Простите... мне тяжело об этом говорить.",
+            (Self::Anger, "en") => "Why do you keep pushing? It feels like an interrogation.",
+            (Self::Anger, "kk") => "Неге маған қысым жасай бересіз? Бұл тергеуге ұқсайды.",
+            (Self::Anger, _) => "Почему вы на меня давите? Это похоже на допрос.",
+            (Self::Doubt, "en") => "Honestly, I'm not sure this helps. Have you done this before?",
+            (Self::Doubt, "kk") => "Шынымды айтсам, бұл көмектесетініне сенімді емеспін. Сіз мұнымен бұрын айналысқансыз ба?",
+            (Self::Doubt, _) => "Честно говоря, не уверен, что это помогает. Вы вообще раньше этим занимались?",
+        }
+    }
+}
+
+/// На 3-й, 6-й и 9-й реплике случается трудный момент; порядок меняется от сессии к сессии.
+/// Если пациент уже закрылся, вместо обычного момента он злится.
+pub fn difficult_moment(turn: usize, session_id: i64, state: PatientStateValues) -> Option<Moment> {
+    const ORDER: [Moment; 3] = [Moment::Silence, Moment::Tears, Moment::Doubt];
+    if !matches!(turn, 3 | 6 | 9) {
+        return None;
+    }
+    if state.resistance >= 3 {
+        return Some(Moment::Anger);
+    }
+    let shift = session_id.unsigned_abs() as usize;
+    Some(ORDER[(turn / 3 - 1 + shift) % ORDER.len()])
+}
+
 /// Лестница раскрытия: сколько скрытых деталей пациент готов рассказать при таком состоянии.
 pub fn revealable_count(state: PatientStateValues, total: usize) -> usize {
     match (state.trust, state.resistance) {
@@ -250,6 +312,8 @@ pub fn classify_question_offline(text: &str) -> QuestionType {
         "почему ты не",
         "ведь ты",
         "ведь вы",
+        "вы ведь",
+        "ты ведь",
         "не так ли",
         "правда ведь",
         "разве не",
@@ -500,5 +564,20 @@ mod tests {
         assert!(note.ends_with("а не о фактах."));
         let calm = supervision_fallback(&asked[..1], 3, "en");
         assert!(calm.contains("never pressured") && calm.contains("more openly"));
+    }
+
+    #[test]
+    fn difficult_moments_come_on_schedule_and_vary_between_sessions() {
+        let calm = PatientStateValues::default();
+        let of = |session| -> Vec<_> {
+            (1..=10)
+                .filter_map(|turn| difficult_moment(turn, session, calm))
+                .collect()
+        };
+        assert_eq!(of(3), [Moment::Silence, Moment::Tears, Moment::Doubt]);
+        assert_eq!(of(4), [Moment::Tears, Moment::Doubt, Moment::Silence]);
+        assert_eq!(difficult_moment(4, 3, calm), None);
+        let closed = PatientStateValues { trust: 1, resistance: 3 };
+        assert_eq!(difficult_moment(6, 3, closed), Some(Moment::Anger));
     }
 }

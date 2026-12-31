@@ -21,7 +21,19 @@ impl AiProvider for MockProvider {
             let qtype = crate::patient_state::classify_question_offline(question);
             let is_closed_off = user_prompt.contains("Статус контакта: замкнут");
             let is_open = user_prompt.contains("Статус контакта: открыт");
-            let reply = if user_prompt.contains("Language: en") {
+            let lang = ["en", "kk"]
+                .into_iter()
+                .find(|l| user_prompt.starts_with(&format!("Language: {l}")))
+                .unwrap_or("ru");
+            let moment = {
+                use crate::patient_state::Moment::{Anger, Doubt, Silence, Tears};
+                [Silence, Tears, Anger, Doubt]
+                    .into_iter()
+                    .find(|m| user_prompt.contains(&format!("Трудный момент: {}", m.instruction())))
+            };
+            let reply = if let Some(moment) = moment {
+                moment.template(lang)
+            } else if user_prompt.contains("Language: en") {
                 if is_closed_off {
                     "I don't want to discuss that right now."
                 } else if is_open {

@@ -53,6 +53,8 @@ fn ai_budget(state: &AppState, headers: &HeaderMap, action: &str, limit: usize) 
     }
 }
 
+mod live;
+
 pub fn router(pool: SqlitePool, provider: Arc<dyn AiProvider>, service_token: String) -> Router {
     let state = AppState {
         pool: pool.clone(),
@@ -87,6 +89,8 @@ pub fn router(pool: SqlitePool, provider: Arc<dyn AiProvider>, service_token: St
             "/api/cases/{id}/patient-chat/supervision",
             get(supervision),
         )
+        .route("/api/live-sessions", get(live::list).post(live::start))
+        .route("/api/live-sessions/{id}/finish", post(live::finish))
         .route("/api/answers/mine", get(list_my_answers))
         .route("/api/answers/{id}/patient-chat", get(answer_patient_chat))
         .route("/api/answers/{id}/hints", get(answer_hints))
@@ -760,8 +764,21 @@ async fn patient_chat(
         .map(|turn| format!("{}: {}", turn.role, turn.content.trim()))
         .collect::<Vec<_>>()
         .join("\n");
+    let turn = stored.iter().filter(|m| m.role == "student").count() + 1;
+    let moment = request
+        .live
+        .then(|| crate::patient_state::difficult_moment(turn, session_id, current_state))
+        .flatten();
+    let live_note = if request.live {
+        format!(
+            "\nЭто живая консультация голосом: отвечай устной речью, 1–3 короткими предложениями, без ремарок и скобок.{}",
+            moment.map_or_else(String::new, |m| format!("\nТрудный момент: {}", m.instruction()))
+        )
+    } else {
+        String::new()
+    };
     let prompt = format!(
-        "Language: {}\nПубличное описание пациента: {}\nБиография: {}\nПравила поведения: {}\nПока не раскрывай: {}\nДоверие заслужено, можешь осторожно рассказать, если разговор подводит к этому: {}\nСкрытый конфликт (никогда не называй его напрямую): {}\nСостояние пациента: trust={} (0..4), resistance={} (0..4), Статус контакта: {}\nПредыдущий диалог:\n{}\nНовый вопрос студента: {}",
+        "Language: {}\nПубличное описание пациента: {}\nБиография: {}\nПравила поведения: {}\nПока не раскрывай: {}\nДоверие заслужено, можешь осторожно рассказать, если разговор подводит к этому: {}\nСкрытый конфликт (никогда не называй его напрямую): {}\nСостояние пациента: trust={} (0..4), resistance={} (0..4), Статус контакта: {}{}\nПредыдущий диалог:\n{}\nНовый вопрос студента: {}",
         language(&headers),
         row.presenting_problem,
         row.background,
@@ -772,6 +789,7 @@ async fn patient_chat(
         current_state.trust,
         current_state.resistance,
         mood_before,
+        live_note,
         history,
         message,
     );
@@ -830,6 +848,7 @@ async fn patient_chat(
             trust: next_state.trust,
             resistance: next_state.resistance,
         },
+        moment: moment.map(crate::patient_state::Moment::as_str),
         revealed: crate::patient_state::revealable_count(next_state, secrets.len()),
         hidden_total: secrets.len(),
     }))
@@ -1038,9 +1057,24 @@ async fn supervision(
         fallback
     } else {
         ai_budget(&state, &headers, "supervision", 10)?;
+        let is_live = live::is_live(&state.pool, &id, &current_student, session_id).await?;
+        let mut turn = 0;
+        let mut before = crate::patient_state::PatientStateValues::default();
+        let mut moment = None;
         let transcript = messages
             .iter()
-            .map(|m| match (m.role.as_str(), &m.question_type) {
+            .map(|m| {
+                if m.role == "student" {
+                    turn += 1;
+                    moment = is_live
+                        .then(|| crate::patient_state::difficult_moment(turn, session_id, before))
+                        .flatten();
+                    before = crate::patient_state::PatientStateValues {
+                        trust: m.trust.unwrap_or(before.trust),
+                        resistance: m.resistance.unwrap_or(before.resistance),
+                    };
+                }
+                match (m.role.as_str(), &m.question_type) {
                 ("student", Some(q)) => format!(
                     "Студент [{q}, доверие {}, сопротивление {}]: {}",
                     m.trust.unwrap_or_default(),
@@ -1048,7 +1082,11 @@ async fn supervision(
                     m.content
                 ),
                 ("student", None) => format!("Студент: {}", m.content),
-                _ => format!("Пациент: {}", m.content),
+                _ => match moment {
+                    Some(hard) => format!("Пациент [трудный момент: {}]: {}", hard.instruction(), m.content),
+                    None => format!("Пациент: {}", m.content),
+                },
+                }
             })
             .collect::<Vec<_>>()
             .join("\n");
@@ -1058,6 +1096,27 @@ async fn supervision(
             .unwrap_or(fallback)
     };
     Ok(Json(serde_json::json!({ "note": note })))
+}
+
+/// Новая сессия с пациентом: исходное состояние, прошлые реплики остаются в базе.
+async fn new_patient_session(
+    pool: &SqlitePool,
+    case_id: &str,
+    student_id: &str,
+) -> Result<i64, AppError> {
+    let (_, current) = load_or_init_patient_state(pool, case_id, student_id).await?;
+    let defaults = crate::patient_state::PatientStateValues::default();
+    sqlx::query(
+        "UPDATE patient_state SET trust=?, resistance=?, current_session_id=?, updated_at=CURRENT_TIMESTAMP WHERE case_id=? AND student_id=?",
+    )
+    .bind(defaults.trust)
+    .bind(defaults.resistance)
+    .bind(current + 1)
+    .bind(case_id)
+    .bind(student_id)
+    .execute(pool)
+    .await?;
+    Ok(current + 1)
 }
 
 async fn reset_patient_chat(
@@ -1081,20 +1140,8 @@ async fn reset_patient_chat(
         return Err(AppError::NotFound);
     }
     let current_student = student_id(&headers);
-    let (_, current_session_id) =
-        load_or_init_patient_state(&state.pool, &id, &current_student).await?;
-    let next_session_id = current_session_id + 1;
+    let next_session_id = new_patient_session(&state.pool, &id, &current_student).await?;
     let defaults = crate::patient_state::PatientStateValues::default();
-    sqlx::query(
-        "UPDATE patient_state SET trust=?, resistance=?, current_session_id=?, updated_at=CURRENT_TIMESTAMP WHERE case_id=? AND student_id=?",
-    )
-    .bind(defaults.trust)
-    .bind(defaults.resistance)
-    .bind(next_session_id)
-    .bind(&id)
-    .bind(&current_student)
-    .execute(&state.pool)
-    .await?;
     Ok(Json(PatientChatResetResponse {
         state_label: crate::patient_state::resolve_patient_mood(defaults).to_owned(),
         session_id: next_session_id,
@@ -2109,6 +2156,49 @@ mod tests {
         assert!(value["answer"].is_null(), "templates mode returns passages only");
         let empty = serde_json::json!({"question": "Что такое перенос?", "passages": []});
         assert_eq!(app.oneshot(ask(empty)).await.unwrap().status(), StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test]
+    async fn live_session_has_difficult_moments_and_records_anxiety() {
+        async fn json(app: &axum::Router, request: Request<Body>) -> (StatusCode, serde_json::Value) {
+            let response = app.clone().oneshot(request).await.unwrap();
+            let status = response.status();
+            let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+            (status, serde_json::from_slice(&body).unwrap_or_default())
+        }
+        let post = |uri: &str, role: &str, body: serde_json::Value| {
+            build_request("POST", uri, role, Body::from(body.to_string()))
+        };
+        let app = test_app().await;
+        let (_, case) = json(&app, post("/api/cases", "teacher", serde_json::to_value(sample_case()).unwrap())).await;
+        let id = case["id"].as_str().unwrap();
+        json(&app, build_request("PUT", &format!("/api/cases/{id}"), "teacher", Body::from("{\"isPublished\":true}"))).await;
+
+        let (status, _) = json(&app, post("/api/live-sessions", "student", serde_json::json!({"caseId": id, "anxietyBefore": 11}))).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        let (status, started) = json(&app, post("/api/live-sessions", "student", serde_json::json!({"caseId": id, "anxietyBefore": 8}))).await;
+        assert_eq!(status, StatusCode::OK);
+        let mut moments = Vec::new();
+        for _ in 0..3 {
+            let (status, reply) = json(&app, post(&format!("/api/cases/{id}/patient-chat"), "student", serde_json::json!({"message": "Что вы чувствуете?", "live": true}))).await;
+            assert_eq!(status, StatusCode::OK);
+            moments.push(reply["moment"].as_str().map(str::to_owned));
+        }
+        assert_eq!(moments[..2], [None, None]);
+        assert!(moments[2].is_some(), "third reply is a difficult moment");
+
+        let finish = format!("/api/live-sessions/{}/finish", started["id"].as_str().unwrap());
+        let (status, _) = json(&app, post(&finish, "student", serde_json::json!({"anxietyAfter": 5}))).await;
+        assert_eq!(status, StatusCode::OK);
+        let (status, _) = json(&app, post(&finish, "student", serde_json::json!({"anxietyAfter": 1}))).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "a finished session cannot be rewritten");
+        let (_, list) = json(&app, build_request("GET", "/api/live-sessions", "student", Body::empty())).await;
+        assert_eq!(list[0]["anxietyBefore"], 8);
+        assert_eq!(list[0]["anxietyAfter"], 5);
+        assert_eq!(list[0]["questions"], 3);
+
+        let (_, plain) = json(&app, post(&format!("/api/cases/{id}/patient-chat"), "student", serde_json::json!({"message": "Что вы чувствуете?"}))).await;
+        assert!(plain.get("moment").is_none(), "ordinary chat has no staged moments");
     }
 
     #[tokio::test]

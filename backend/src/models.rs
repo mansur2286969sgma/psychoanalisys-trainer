@@ -198,6 +198,9 @@ pub struct PatientChatRequest {
     pub history: Vec<ChatTurn>,
     #[serde(default)]
     pub question_type: Option<String>,
+    /// Живая консультация: устная речь и трудные моменты.
+    #[serde(default)]
+    pub live: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -281,6 +284,9 @@ pub struct PatientChatResponse {
     pub reply: String,
     pub state_label: String,
     pub point: TrajectoryPoint,
+    /// Трудный момент в этом ответе: silence, tears, anger, doubt.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub moment: Option<&'static str>,
     pub revealed: usize,
     pub hidden_total: usize,
 }
