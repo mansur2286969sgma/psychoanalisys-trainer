@@ -19,6 +19,13 @@ pub use real::RealProvider;
 /// Получает весь уже написанный моделью текст.
 pub type OnText<'a> = &'a mut (dyn for<'t> FnMut(&'t str) + Send);
 
+/// Реплика беседы: `system`, `user` или `assistant`.
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct Message {
+    pub role: &'static str,
+    pub content: String,
+}
+
 #[async_trait]
 pub trait AiProvider: Send + Sync {
     fn mode(&self) -> &'static str {
@@ -42,8 +49,14 @@ pub trait AiProvider: Send + Sync {
         on_text(&text);
         Ok(text)
     }
-    /// Заранее загружает модель и начало запроса, чтобы первый ответ пришёл быстрее.
-    async fn warm_up(&self, _system: &str, _user: &str) {}
+    /// Живая беседа: модель видит настоящие реплики по очереди, а не пересказ одним текстом.
+    async fn converse(&self, messages: &[Message], on_text: OnText<'_>) -> anyhow::Result<String> {
+        let (system, turns) = messages.split_first().ok_or_else(|| anyhow!("пустая беседа"))?;
+        let user = turns.iter().map(|turn| turn.content.as_str()).collect::<Vec<_>>().join("\n");
+        self.complete_streaming(&system.content, &user, on_text).await
+    }
+    /// Заранее загружает модель и начало беседы, чтобы первый ответ пришёл быстрее.
+    async fn warm_up(&self, _system: &str) {}
 }
 
 /// Читает потоковый ответ построчно (NDJSON у Ollama, SSE у OpenAI-совместимых сервисов).
@@ -188,21 +201,26 @@ pub async fn supervision_note(
     Ok(text.to_owned())
 }
 
-pub async fn warm_up_patient(provider: &dyn AiProvider, context: &str, lang: &str) {
-    let system_prompt = with_language(include_str!("../../prompts/patient.md"), lang);
-    provider.warm_up(&system_prompt, context).await;
+fn patient_system(persona: &str, lang: &str) -> String {
+    let role = include_str!("../../prompts/patient.md");
+    with_language(&format!("{role}\n{persona}"), lang)
 }
 
+pub async fn warm_up_patient(provider: &dyn AiProvider, persona: &str, lang: &str) {
+    provider.warm_up(&patient_system(persona, lang)).await;
+}
+
+/// `persona` — кто этот пациент, `turns` — реплики беседы, последняя от психолога.
 pub async fn patient_reply(
     provider: &dyn AiProvider,
-    user_prompt: &str,
+    persona: &str,
+    turns: Vec<Message>,
     lang: &str,
     on_text: OnText<'_>,
 ) -> anyhow::Result<(String, crate::patient_state::QuestionType)> {
-    let system_prompt = with_language(include_str!("../../prompts/patient.md"), lang);
-    let content = provider
-        .complete_streaming(&system_prompt, user_prompt, on_text)
-        .await?;
+    let mut messages = vec![Message { role: "system", content: patient_system(persona, lang) }];
+    messages.extend(turns);
+    let content = provider.converse(&messages, on_text).await?;
     let (reply, question_type) = crate::patient_state::parse_patient_llm_response(&content);
     anyhow::ensure!(!reply.trim().is_empty(), "ИИ вернул пустой ответ. Повторите запрос.");
     Ok((reply, question_type))
@@ -382,9 +400,9 @@ mod language_tests {
 
     #[tokio::test]
     async fn language_rule_reaches_the_model() {
-        let (system, _) = patient_reply(&Echo, "Language: en", "en", &mut |_| {}).await.unwrap();
+        let (system, _) = patient_reply(&Echo, "Language: en", Vec::new(), "en", &mut |_| {}).await.unwrap();
         assert!(system.ends_with(language_rule("en")));
-        let (system, _) = patient_reply(&Echo, "Language: kk", "kk", &mut |_| {}).await.unwrap();
+        let (system, _) = patient_reply(&Echo, "Language: kk", Vec::new(), "kk", &mut |_| {}).await.unwrap();
         assert!(system.contains("қазақ тілінде"));
     }
 }

@@ -14,7 +14,7 @@ impl AiProvider for MockProvider {
             ))?)
         } else if system_prompt.contains("patient-response") {
             let question = user_prompt
-                .rsplit("Новый вопрос студента:")
+                .rsplit("Реплика психолога:")
                 .next()
                 .unwrap_or(user_prompt)
                 .trim();
@@ -23,7 +23,7 @@ impl AiProvider for MockProvider {
             let is_open = user_prompt.contains("Статус контакта: открыт");
             let lang = ["en", "kk"]
                 .into_iter()
-                .find(|l| user_prompt.starts_with(&format!("Language: {l}")))
+                .find(|l| system_prompt.contains(&format!("Language: {l}")))
                 .unwrap_or("ru");
             let moment = {
                 use crate::patient_state::Moment::{Anger, Doubt, Silence, Tears};
@@ -33,7 +33,7 @@ impl AiProvider for MockProvider {
             };
             let reply = if let Some(moment) = moment {
                 moment.template(lang)
-            } else if user_prompt.contains("Language: en") {
+            } else if lang == "en" {
                 if is_closed_off {
                     "I don't want to discuss that right now."
                 } else if is_open {
@@ -41,7 +41,7 @@ impl AiProvider for MockProvider {
                 } else {
                     "I feel some anxiety when I have to make an important choice."
                 }
-            } else if user_prompt.contains("Language: kk") {
+            } else if lang == "kk" {
                 if is_closed_off {
                     "Қазір бұл туралы сөйлескім келмейді."
                 } else if is_open {

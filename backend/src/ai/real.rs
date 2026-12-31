@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use reqwest::{Client, Response};
 use serde_json::{Value, json};
 
-use super::{AiProvider, OnText, for_each_line};
+use super::{AiProvider, Message, OnText, for_each_line};
 
 const UNAVAILABLE: &str = "ИИ сейчас не отвечает. Повторите через минуту.";
 
@@ -33,14 +33,14 @@ impl RealProvider {
     }
 
     /// Бесплатные тарифы часто отвечают 429 и 503 на долю минуты, поэтому один раз повторяем.
-    async fn send(&self, system: &str, user: &str, stream: bool) -> anyhow::Result<Response> {
+    async fn send(&self, messages: &[Message], temperature: f32, stream: bool) -> anyhow::Result<Response> {
         let mut body = json!({
             "model": self.model,
-            "temperature": 0.4,
+            "temperature": temperature,
             "stream": stream,
-            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+            "messages": messages,
         });
-        if self.json_mode && system.to_ascii_lowercase().contains("json") {
+        if self.json_mode && messages[0].content.to_ascii_lowercase().contains("json") {
             body["response_format"] = json!({"type": "json_object"});
         }
         let url = format!("{}/chat/completions", self.base_url.trim_end_matches('/'));
@@ -72,7 +72,7 @@ impl AiProvider for RealProvider {
     }
 
     async fn complete(&self, system: &str, user: &str) -> anyhow::Result<String> {
-        let payload: Value = self.send(system, user, false).await?.json().await.context(UNAVAILABLE)?;
+        let payload: Value = self.send(&pair(system, user), 0.4, false).await?.json().await.context(UNAVAILABLE)?;
         payload["choices"][0]["message"]["content"]
             .as_str()
             .filter(|text| !text.trim().is_empty())
@@ -86,7 +86,29 @@ impl AiProvider for RealProvider {
         user: &str,
         on_text: OnText<'_>,
     ) -> anyhow::Result<String> {
-        let response = self.send(system, user, true).await?;
+        self.stream(&pair(system, user), 0.4, on_text).await
+    }
+
+    async fn converse(&self, messages: &[Message], on_text: OnText<'_>) -> anyhow::Result<String> {
+        self.stream(messages, 0.9, on_text).await
+    }
+}
+
+fn pair(system: &str, user: &str) -> [Message; 2] {
+    [
+        Message { role: "system", content: system.to_owned() },
+        Message { role: "user", content: user.to_owned() },
+    ]
+}
+
+impl RealProvider {
+    async fn stream(
+        &self,
+        messages: &[Message],
+        temperature: f32,
+        on_text: OnText<'_>,
+    ) -> anyhow::Result<String> {
+        let response = self.send(messages, temperature, true).await?;
         let mut text = String::new();
         for_each_line(response, &mut |line| {
             // Server-Sent Events: «data: {…}», в конце «data: [DONE]».

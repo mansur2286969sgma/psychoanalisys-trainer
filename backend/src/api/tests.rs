@@ -1058,3 +1058,47 @@ async fn teacher_sees_what_awaits_review() {
     let topic = serde_json::json!({"topic": "Работа", "concept": "conflict", "difficulty": "beginner"});
     assert_eq!(call("POST", "/api/cases/practice", "student", topic).await.1["isPersonal"], true);
 }
+
+#[test]
+fn the_model_sees_a_real_conversation() {
+    use super::patient::{Turn, dialogue};
+    let row = crate::models::CaseRow {
+        id: "c".into(),
+        title: "Кейс".into(),
+        difficulty: "beginner".into(),
+        patient_age: 32,
+        patient_gender: "мужской".into(),
+        patient_occupation: "бухгалтер".into(),
+        presenting_problem: "Перепроверяет отчёты.".into(),
+        background: "Работает в крупной компании.".into(),
+        hidden_conflict: "Страх неудачи".into(),
+        patient_behavior_rules: r#"["Часто смотрит на часы"]"#.into(),
+        forbidden_revelations: "[]".into(),
+        evidence: "[]".into(),
+        possible_interpretations: "[]".into(),
+        source: "teacher".into(),
+        is_published: true,
+        created_at: String::new(),
+        is_personal: false,
+    };
+    let said = |role: &str, content: &str, kind: Option<&str>| crate::models::PatientMessageView {
+        id: String::new(),
+        role: role.into(),
+        content: content.into(),
+        question_type: kind.map(str::to_owned),
+        session_id: 1,
+        created_at: String::new(),
+        trust: None,
+        resistance: None,
+    };
+    let stored = [said("student", "Как вы спите?", Some("open")), said("patient", "Да \"никак\".", None)];
+    let turn = Turn { case: &row, student: "s", lang: "ru", message: "Почему?", live: true };
+    let secrets = ["Сон о ловушке".to_owned()];
+    let messages = dialogue(&turn, &stored, &secrets, 0, crate::patient_state::PatientStateValues::default(), None);
+    assert_eq!(messages.iter().map(|m| m.role).collect::<Vec<_>>(), ["user", "assistant", "user"]);
+    assert_eq!(messages[1].content, r#"{"reply":"Да \"никак\".","question_type":"open"}"#);
+    assert!(messages[2].content.contains("Пока не раскрывай: Сон о ловушке"));
+    assert!(messages[2].content.ends_with("Реплика психолога: Почему?"));
+    let persona = super::patient::persona(&row, "ru", true);
+    assert!(persona.contains("Часто смотрит на часы") && !persona.contains("Сон о ловушке"));
+}

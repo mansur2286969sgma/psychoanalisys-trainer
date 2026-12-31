@@ -1,7 +1,7 @@
 //! Разговор с виртуальным пациентом: ход диалога, история, сброс и записка супервизора.
 use super::*;
 use crate::{
-    ai::patient_reply,
+    ai::{Message, patient_reply},
     patient_state::{self, Moment, PatientStateValues},
     speech::Speech,
 };
@@ -17,17 +17,33 @@ pub(super) enum TurnEvent {
     Say { text: String },
 }
 
-/// Неизменная часть запроса к пациенту. Стоит первой: модель помнит прочитанное начало
+/// Как этот пациент говорит. Манера закреплена за кейсом, чтобы люди не звучали одинаково.
+const MANNERS: [&str; 5] = [
+    "говоришь короткими фразами и часто не договариваешь мысль",
+    "много объясняешь и оправдываешься, потом сам себя обрываешь",
+    "прячешься за иронией и шутишь, когда неловко",
+    "говоришь тихо и осторожно, долго подбираешь слова",
+    "говоришь сухо и по-деловому, а о чувствах — будто о чужих",
+];
+
+/// Кто этот пациент. Не меняется за разговор: модель помнит прочитанное начало
 /// и на каждой реплике читает только новое.
-pub(super) fn patient_context(row: &CaseRow, lang: &str, live: bool) -> String {
-    let manner = if live {
-        "Это живая консультация голосом: отвечай устной речью, 1–2 короткими предложениями, без ремарок и скобок. Реплику студента распознал микрофон, в ней бывают ошибки: понимай по смыслу, а если смысл совсем неясен, переспроси.\n"
+pub(super) fn persona(row: &CaseRow, lang: &str, live: bool) -> String {
+    let manner = MANNERS[row.id.bytes().map(usize::from).sum::<usize>() % MANNERS.len()];
+    let voice = if live {
+        "\nРазговор идёт вслух: 1–2 коротких предложения, без ремарок и скобок. Слова психолога распознал микрофон и мог ошибиться: понимай по смыслу."
     } else {
         ""
     };
     format!(
-        "Language: {lang}\n{manner}Публичное описание пациента: {}\nБиография: {}\nПравила поведения: {}\nСкрытый конфликт (никогда не называй его напрямую): {}\nПредыдущий диалог:",
-        row.presenting_problem, row.background, row.patient_behavior_rules, row.hidden_conflict,
+        "Language: {lang}\nО тебе: пол {}, возраст {}, занятие: {}.\nС чем ты пришёл: {}\nТвоя история: {}\nЧерты поведения: {}\nТвоя манера: {manner}.\nСкрытый конфликт (никогда не называй): {}{voice}",
+        row.patient_gender,
+        row.patient_age,
+        row.patient_occupation,
+        row.presenting_problem,
+        row.background,
+        serde_json::from_str::<Vec<String>>(&row.patient_behavior_rules).unwrap_or_default().join("; "),
+        row.hidden_conflict,
     )
 }
 
@@ -94,11 +110,11 @@ pub(super) async fn take_turn(
         .flatten();
     on_event(TurnEvent::Start { moment: moment.map(Moment::as_str) });
 
-    let prompt = turn_prompt(&turn, &stored, &secrets, open, before, moment);
+    let messages = dialogue(&turn, &stored, &secrets, open, before, moment);
     let mut guarded: Vec<&str> = vec![row.hidden_conflict.as_str()];
     guarded.extend(secrets[open..].iter().map(String::as_str));
-    let mut speech = Speech::new(&guarded);
-    let (full, question_type) = patient_reply(state.provider.as_ref(), &prompt, lang, &mut |raw| {
+    let mut speech = Speech::new(&guarded, stored.is_empty());
+    let (full, question_type) = patient_reply(state.provider.as_ref(), &persona(row, lang, live), messages, lang, &mut |raw| {
         for sentence in speech.advance(raw) {
             on_event(TurnEvent::Say { text: sentence });
         }
@@ -139,37 +155,47 @@ pub(super) async fn take_turn(
     })
 }
 
-fn turn_prompt(
+/// Беседа для модели: прошлые реплики как есть, к последней — подсказка о состоянии пациента.
+pub(super) fn dialogue(
     turn: &Turn<'_>,
     stored: &[PatientMessageView],
     secrets: &[String],
     open: usize,
     state: PatientStateValues,
     moment: Option<Moment>,
-) -> String {
-    let list = |items: &[String]| {
-        if items.is_empty() {
-            "ничего".to_owned()
-        } else {
-            items.join("; ")
-        }
-    };
-    let history = stored[stored.len().saturating_sub(20)..]
-        .iter()
-        .map(|turn| format!("{}: {}", turn.role, turn.content.trim()))
-        .collect::<Vec<_>>()
-        .join("\n");
-    let moment = moment.map_or_else(String::new, |m| format!("\nТрудный момент: {}", m.instruction()));
-    format!(
-        "{}\n{history}\n\nПока не раскрывай: {}\nДоверие заслужено, можешь осторожно рассказать, если разговор подводит к этому: {}\nСостояние пациента: trust={} (0..4), resistance={} (0..4), Статус контакта: {}{moment}\nНовый вопрос студента: {}",
-        patient_context(turn.case, turn.lang, turn.live),
-        list(&secrets[open..]),
-        list(&secrets[..open]),
-        state.trust,
-        state.resistance,
-        patient_state::resolve_patient_mood(state),
-        turn.message,
-    )
+) -> Vec<Message> {
+    let mut messages: Vec<Message> = stored[stored.len().saturating_sub(40)..]
+        .chunks_exact(2)
+        .flat_map(|pair| {
+            let (asked, answered) = (&pair[0], &pair[1]);
+            let kind = asked.question_type.as_deref().unwrap_or("closed");
+            [
+                Message { role: "user", content: asked.content.trim().to_owned() },
+                // В том же виде и порядке, в каком модель отвечает: `reply` первым, чтобы голос не ждал.
+                Message { role: "assistant", content: format!(r#"{{"reply":{},"question_type":"{kind}"}}"#, serde_json::json!(answered.content.trim())) },
+            ]
+        })
+        .collect();
+    let mood = patient_state::resolve_patient_mood(state);
+    let mut note = format!("Статус контакта: {mood} — {}.", match mood {
+        "замкнут" => "отвечаешь коротко и неохотно, личное обходишь",
+        "открыт" => "доверяешь психологу, рассказываешь случаи из жизни и сам замечаешь новое",
+        _ => "присматриваешься: отвечаешь по делу, о личном говоришь осторожно",
+    });
+    if open < secrets.len() {
+        note += &format!(" Пока не раскрывай: {}.", secrets[open..].join("; "));
+    }
+    if open > 0 {
+        note += &format!(" Можешь рассказать к слову: {}.", secrets[..open].join("; "));
+    }
+    if !stored.is_empty() {
+        note += " Разговор уже идёт, вы поздоровались раньше.";
+    }
+    if let Some(moment) = moment {
+        note += &format!(" Трудный момент: {}.", moment.instruction());
+    }
+    messages.push(Message { role: "user", content: format!("[{note}]\nРеплика психолога: {}", turn.message) });
+    messages
 }
 
 pub(super) async fn load_or_init_patient_state(
