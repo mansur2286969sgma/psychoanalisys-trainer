@@ -2,11 +2,13 @@
 import { useLocale } from "@/lib/locale";
 
 import Link from "next/link";
+import { StudentHome } from "@/components/StudentHome";
 import { useActiveRole } from "./providers";
 
 export default function Home() {
   const { t } = useLocale();
   const { role,status } = useActiveRole();
+  if (status === "authenticated" && role === "student") return <StudentHome />;
   const roleSections = role === "teacher"
     ? [
         { number: "01", title: t("Кейсы и ответы"), detail: t("Публикация материалов и разбор гипотез студентов"), href: "/teacher/dashboard", tone: "green" },
@@ -40,7 +42,6 @@ export default function Home() {
 
       <section className="section-heading">
         <div><p className="eyebrow">{t("РАЗДЕЛЫ")}</p><h2>{t("Куда продолжить")}</h2></div>
-        <span className="section-count">{String(sections.length).padStart(2, "0")} {t("маршрута")}</span>
       </section>
 
       <section className="hub-grid" aria-label={t("Разделы тренажёра")}>
