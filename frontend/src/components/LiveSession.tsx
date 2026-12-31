@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { PatientFigure, type FigureMood } from "@/components/PatientFigure";
+import { FIGURES, PatientFigure, type FigureKind, type FigureMood } from "@/components/PatientFigure";
 import { SessionReview } from "@/components/SessionReview";
 import { api, type CaseItem, type LiveMoment, type LiveSessionItem, type TrajectoryPoint } from "@/lib/api";
 import { useLocale } from "@/lib/locale";
@@ -12,6 +12,7 @@ import { useMicrophone } from "@/lib/useMicrophone";
 type Turn = { id: number; role: "student" | "patient"; content: string; moment?: LiveMoment };
 type Phase = "setup" | "live" | "after" | "review";
 
+const FIGURE_KEY = "aisana-patient-figure";
 const SILENCE_MS = 5000;
 const SEND_DELAY_MS = 1500;
 const QUIET_ROUNDS = 8; // сколько раз подряд снова слушать, если студент молчит (около минуты)
@@ -39,6 +40,10 @@ function AnxietyScale({ label, value, onChange }: { label: string; value: number
   </label>;
 }
 
+function readFigureKind(): FigureKind {
+  try { return localStorage.getItem(FIGURE_KEY) === "silhouette" ? "silhouette" : "armchair"; } catch { return "armchair"; }
+}
+
 /** Первая консультация: живой разговор с пациентом на время, голосом или текстом. */
 export function LiveSession({ caseItem, past, onFinished, onBack }: { caseItem: CaseItem; past: LiveSessionItem[]; onFinished: () => void; onBack: () => void }) {
   const { t, locale } = useLocale();
@@ -48,6 +53,7 @@ export function LiveSession({ caseItem, past, onFinished, onBack }: { caseItem: 
   const [minutes, setMinutes] = useState(15);
   const [voiceOn, setVoiceOn] = useState(true);
   const [handsFree, setHandsFree] = useState(true);
+  const [figureKind, setFigureKind] = useState<FigureKind>(readFigureKind);
   const [showText, setShowText] = useState(true);
   const [sessionId, setSessionId] = useState("");
   const [endsAt, setEndsAt] = useState(0);
@@ -236,6 +242,12 @@ export function LiveSession({ caseItem, past, onFinished, onBack }: { caseItem: 
     <fieldset className="live-length"><legend>{t("Длительность")}</legend>
       {[5, 15, 30].map(value => <label key={value}><input type="radio" name="minutes" checked={minutes === value} onChange={() => setMinutes(value)} /> {value} {t("мин")}</label>)}
     </fieldset>
+    <fieldset className="live-figures"><legend>{t("Как выглядит пациент")}</legend>
+      {FIGURES.map(([kind, name]) => <label key={kind}>
+        <PatientFigure kind={kind} gender={caseItem.patientGender} age={caseItem.patientAge} mood="calm" speaking={false} />
+        <span><input type="radio" name="figure" checked={figureKind === kind} onChange={() => { setFigureKind(kind); try { localStorage.setItem(FIGURE_KEY, kind); } catch { /* Выбор просто не запомнится. */ } }} /> {t(name)}</span>
+      </label>)}
+    </fieldset>
     <label className="live-check"><input type="checkbox" checked={voiceOn} onChange={event => setVoiceOn(event.target.checked)} /> {t("Пациент отвечает голосом")}</label>
     {canListen && <label className="live-check"><input type="checkbox" checked={handsFree} onChange={event => setHandsFree(event.target.checked)} /> {t("Микрофон включается сам после ответа пациента")}</label>}
     <ul className="live-rules">
@@ -266,7 +278,7 @@ export function LiveSession({ caseItem, past, onFinished, onBack }: { caseItem: 
         <p className={left <= 60 ? "live-timer is-ending" : "live-timer"}><span className="sr-only">{t("Осталось")}: </span>{formatTime(left)}</p>
       </div>
       <div className="live-stage">
-        <PatientFigure gender={caseItem.patientGender} age={caseItem.patientAge} mood={figure} speaking={status === "speaking"} />
+        <PatientFigure kind={figureKind} gender={caseItem.patientGender} age={caseItem.patientAge} mood={figure} speaking={status === "speaking"} />
         <p className="live-caption" aria-live="polite">{t(caption)}</p>
         {microphone.state === "listening" && <p className="live-heard">{microphone.heard || "…"}</p>}
         {pending && <div className="live-pending">
