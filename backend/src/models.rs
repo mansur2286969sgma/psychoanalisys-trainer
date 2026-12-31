@@ -88,6 +88,7 @@ pub struct CaseView {
     pub concepts: Vec<Concept>,
     pub source: String,
     pub is_published: bool,
+    pub is_personal: bool,
     pub created_at: String,
 }
 
@@ -109,6 +110,8 @@ pub struct CaseRow {
     pub source: String,
     pub is_published: bool,
     pub created_at: String,
+    /// Студент сгенерировал кейс для себя: это не черновик преподавателя.
+    pub is_personal: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]

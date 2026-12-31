@@ -96,6 +96,7 @@ pub fn router(pool: SqlitePool, provider: Arc<dyn AiProvider>, service_token: St
         .route("/api/live-sessions/{id}/say", post(live::say))
         .route("/api/live-sessions/{id}/finish", post(live::finish))
         .route("/api/answers/mine", get(list_my_answers))
+        .route("/api/answers/unreviewed", get(list_unreviewed))
         .route("/api/answers/{id}/patient-chat", get(patient::answer_patient_chat))
         .route("/api/answers/{id}/hints", get(answer_hints))
         .route("/api/cases/{id}/hint", post(request_hint))
@@ -206,7 +207,7 @@ async fn health(State(state): State<AppState>) -> Json<serde_json::Value> {
     )
 }
 
-const CASE_COLUMNS: &str = "id, title, difficulty, patient_age, patient_gender, patient_occupation, presenting_problem, background, hidden_conflict, patient_behavior_rules, forbidden_revelations, evidence, possible_interpretations, source, is_published, created_at";
+const CASE_COLUMNS: &str = "id, title, difficulty, patient_age, patient_gender, patient_occupation, presenting_problem, background, hidden_conflict, patient_behavior_rules, forbidden_revelations, evidence, possible_interpretations, source, is_published, created_at, owner_student_id IS NOT NULL AS is_personal";
 
 #[derive(Deserialize, Default)]
 struct CaseFilters {
@@ -1013,6 +1014,20 @@ async fn list_answers(
     Ok(Json(answers))
 }
 
+/// Сколько ответов каждого кейса ещё ждут преподавателя.
+async fn list_unreviewed(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<std::collections::HashMap<String, i64>>, AppError> {
+    require_role(&headers, "teacher")?;
+    let rows = sqlx::query_as::<_, (String, i64)>(
+        "SELECT case_id, COUNT(*) FROM answers WHERE json_extract(evaluation, '$.teacherReview') IS NULL GROUP BY case_id",
+    )
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(rows.into_iter().collect()))
+}
+
 async fn list_my_answers(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -1265,6 +1280,7 @@ async fn case_view(
         concepts,
         source: row.source,
         is_published: row.is_published,
+        is_personal: row.is_personal,
         created_at: row.created_at,
     })
 }

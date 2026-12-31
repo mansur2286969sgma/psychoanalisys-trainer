@@ -885,6 +885,7 @@ fn hint_prompt_excludes_private_fields() {
         is_published: true,
         created_at: "2026-01-01".into(),
         source: "manual".into(),
+        is_personal: false,
     };
     let prompt =
         super::build_hint_prompt("ru", &row, 2, &crate::models::HintDraft::default());
@@ -1023,4 +1024,34 @@ async fn server_errors_do_not_expose_internals() {
     assert_eq!(provider.public_message(), "Модель недоступна");
     let database = AppError::Database(sqlx::Error::Protocol("SELECT secret FROM cases".into()));
     assert!(!database.public_message().contains("SELECT"));
+}
+
+#[tokio::test]
+async fn teacher_sees_what_awaits_review() {
+    let app = test_app().await;
+    let call = async |method: &str, uri: &str, role: &str, body: serde_json::Value| {
+        let mut request = build_request(method, uri, role, Body::from(body.to_string()));
+        request.headers_mut().insert("x-student-id", "someone".parse().unwrap());
+        let response = app.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        (status, serde_json::from_slice::<serde_json::Value>(&body).unwrap_or_default())
+    };
+    let none = serde_json::Value::Null;
+    let (_, case) = call("POST", "/api/cases", "teacher", serde_json::to_value(sample_case()).unwrap()).await;
+    let id = case["id"].as_str().unwrap();
+    assert_eq!(case["isPersonal"], false);
+    call("PUT", &format!("/api/cases/{id}"), "teacher", serde_json::json!({"isPublished": true})).await;
+    let answers = format!("/api/cases/{id}/answers");
+    let (_, first) = call("POST", &answers, "student", serde_json::json!({"hypothesis": "Избегает темы"})).await;
+    call("POST", &answers, "student", serde_json::json!({"hypothesis": "Боится решения"})).await;
+    assert_eq!(call("GET", "/api/answers/unreviewed", "teacher", none.clone()).await.1[id], 2);
+
+    let review = format!("/api/answers/{}/review", first["id"].as_str().unwrap());
+    call("PUT", &review, "teacher", serde_json::json!({"comment": "Хорошо", "score": null})).await;
+    assert_eq!(call("GET", "/api/answers/unreviewed", "teacher", none.clone()).await.1[id], 1);
+    assert_eq!(call("GET", "/api/answers/unreviewed", "student", none.clone()).await.0, StatusCode::FORBIDDEN);
+
+    let topic = serde_json::json!({"topic": "Работа", "concept": "conflict", "difficulty": "beginner"});
+    assert_eq!(call("POST", "/api/cases/practice", "student", topic).await.1["isPersonal"], true);
 }
